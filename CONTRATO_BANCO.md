@@ -17,6 +17,9 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
   checar se existem empréstimos ligados.
 - **Integridade no programa.** O Mongo não tem FK nem CHECK. O controller confere que aluno
   e livro existem antes de gravar um empréstimo e pergunta antes de remover em cascata.
+- **Campos opcionais** (`email`, `genero`, `ano_publicacao`): o valor informado é gravado como está.
+  Só quando vier vazio (nulo ou texto em branco) ele é gravado como `null` explícito.
+  O campo nunca é omitido do documento.
 - **Datas** são gravadas como `Date` do BSON (meia-noite UTC). Na tela continuam `dd/mm/aaaa`.
 
 ## tb_alunos
@@ -26,7 +29,7 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
 | nome | string | obrigatório, até 100 |
 | matricula | string | obrigatório, até 20, índice único |
 | turma | string | obrigatório, até 20 |
-| email | string | opcional, até 100 (sem email: grava sempre `null`, o campo nunca fica ausente) |
+| email | string | opcional, até 100 (ver "Campos opcionais") |
 
 ## tb_livros
 | campo | tipo BSON | regras |
@@ -34,8 +37,8 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
 | id_livro | int | obrigatório, índice único |
 | titulo | string | obrigatório, até 150 |
 | autor | string | obrigatório, até 100 |
-| genero | string | opcional, até 50 |
-| ano_publicacao | int | opcional |
+| genero | string | opcional, até 50 (ver "Campos opcionais") |
+| ano_publicacao | int | opcional (ver "Campos opcionais") |
 | quantidade_exemplares | int | obrigatório, >= 0 (checado no programa) |
 
 ## tb_emprestimos

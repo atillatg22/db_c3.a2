@@ -58,17 +58,22 @@ public class Conexao {
         }
     }
 
+    // Conexao JDBC com o PostgreSQL da C2. Usada so pelo script de migracao (pacote migracao).
+    public static Connection getConexaoPostgres() throws SQLException {
+        try {
+            return DriverManager.getConnection(obter("pg.url"), obter("pg.usuario"), obter("pg.senha"));
+        } catch (IllegalStateException e) {
+            throw new SQLException(e.getMessage(), e);
+        }
+    }
+
     /**
      * Conexao JDBC da C2, mantida so para o projeto continuar compilando.
      * Sai na etapa 3, quando os controllers, os relatorios e a splash passarem a usar o MongoDB.
      */
     @Deprecated
     public static Connection getConexao() throws SQLException {
-        try {
-            return DriverManager.getConnection(obter("pg.url"), obter("pg.usuario"), obter("pg.senha"));
-        } catch (IllegalStateException e) {
-            throw new SQLException(e.getMessage(), e);
-        }
+        return getConexaoPostgres();
     }
 
     // Uma propriedade passada na linha de comando (-Dmongo.banco=biblioteca_teste) tem prioridade

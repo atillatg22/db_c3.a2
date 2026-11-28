@@ -29,6 +29,15 @@ public class MongoUtil {
         return data.toInstant().atZone(ZoneOffset.UTC).toLocalDate();
     }
 
+    // Campo opcional (email, genero): mantem o valor como veio; vazio ou em branco vira null.
+    // O documento sempre recebe o campo (com null), nunca fica sem ele. Ver CONTRATO_BANCO.md.
+    public static String textoOuNull(String valor) {
+        if (valor == null || valor.trim().isEmpty()) {
+            return null;
+        }
+        return valor;
+    }
+
     // Proximo id = maior id da colecao + 1 (1 se a colecao estiver vazia).
     // Equivale a: db.colecao.find({}, {campo: 1, _id: 0}).sort({campo: -1}).limit(1)
     // O indice unico do campo impede id repetido se dois inserts calcularem o mesmo valor.

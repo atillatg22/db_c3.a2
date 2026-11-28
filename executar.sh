@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Baixa os drivers (se preciso), compila e executa o sistema. Rode da raiz do projeto.
-# Uso: ./executar.sh                       -> roda o sistema (principal.Principal)
-#      ./executar.sh teste.TesteConexao    -> roda outra classe com main
+# Uso: ./executar.sh                                  -> roda o sistema (principal.Principal)
+#      ./executar.sh teste.TesteConexao               -> roda outra classe com main
+#      ./executar.sh migracao.CriarColecoes --exemplo -> argumentos depois da classe vao para o main
+#      JAVA_OPTS=-Dmongo.banco=biblioteca_teste ./executar.sh ...  -> troca o banco sem editar o config
 set -e
 cd "$(dirname "$0")"
 
@@ -34,4 +36,5 @@ fi
 # --release 11: gera bytecode para Java 11, mesmo compilando com um JDK mais novo.
 mkdir -p bin
 javac --release 11 -encoding UTF-8 -d bin -cp "lib/*" $(find src -name "*.java")
-java -cp "bin:lib/*" "${1:-principal.Principal}"
+# JAVA_OPTS fica sem aspas de proposito: pode ter mais de uma opcao separada por espaco.
+java $JAVA_OPTS -cp "bin:lib/*" "${1:-principal.Principal}" "${@:2}"
