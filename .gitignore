@@ -33,3 +33,16 @@ docs/notas/.obsidian/cache
 
 # Drivers baixados pelo executar.sh
 lib/
+
+# Claude Code e agentes de IA (ficam só no computador)
+.claude/
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+
+# Memória do projeto / vault do Obsidian
+docs/notas/
+.obsidian/
+
+# Configurações de ambiente
+*.local.properties
