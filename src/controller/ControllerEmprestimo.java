@@ -13,6 +13,7 @@ import model.Livro;
 import org.bson.Document;
 import org.bson.conversions.Bson;
 
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -129,6 +130,10 @@ public class ControllerEmprestimo {
         if (emprestimo.getDataDevolucao() != null
                 && emprestimo.getDataDevolucao().isBefore(emprestimo.getDataEmprestimo())) {
             throw new IllegalStateException("A devolucao nao pode ser antes da data do emprestimo.");
+        }
+        // R3b: so se registra devolucao que ja aconteceu. A data prevista pode ser futura.
+        if (emprestimo.getDataDevolucao() != null && emprestimo.getDataDevolucao().isAfter(LocalDate.now())) {
+            throw new IllegalStateException("A devolucao nao pode ser depois de hoje.");
         }
         // R4: um emprestimo em aberto ocupa um exemplar. O proprio documento nao entra na conta ao
         // atualizar (no inserir o id ainda e 0, entao ninguem e excluido).
