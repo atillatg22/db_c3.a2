@@ -1,33 +1,31 @@
 package tela;
 
+import com.mongodb.MongoException;
 import controller.ControllerEmprestimo;
 import model.Aluno;
 import model.Emprestimo;
 import model.Livro;
 
-import java.sql.SQLException;
 import java.util.List;
 
+// Tela de emprestimos. Escolhe aluno e livro pelo proprio ControllerEmprestimo (le direto no Mongo),
+// sem usar a TelaAluno/TelaLivro.
 public class TelaEmprestimo implements TelaEntidade {
     private final ControllerEmprestimo controller = new ControllerEmprestimo();
-    private final TelaAluno telaAluno;
-    private final TelaLivro telaLivro;
     private final Entrada entrada;
 
     public TelaEmprestimo(Entrada entrada) {
         this.entrada = entrada;
-        this.telaAluno = new TelaAluno(entrada);
-        this.telaLivro = new TelaLivro(entrada);
     }
 
     public void inserir() {
         do {
             System.out.println("\n=== INSERIR EMPRESTIMO ===");
-            Aluno aluno = telaAluno.escolher();
+            Aluno aluno = escolherAluno();
             if (aluno == null) {
                 break;
             }
-            Livro livro = telaLivro.escolher();
+            Livro livro = escolherLivro();
             if (livro == null) {
                 break;
             }
@@ -40,9 +38,9 @@ public class TelaEmprestimo implements TelaEntidade {
             emprestimo.setDataDevolucao(null);
 
             try {
-                controller.inserir(emprestimo);
-                System.out.println("Emprestimo inserido: " + emprestimo);
-            } catch (IllegalStateException | SQLException e) {
+                Emprestimo inserido = controller.inserir(emprestimo);
+                System.out.println("Emprestimo inserido: " + inserido);
+            } catch (IllegalStateException | MongoException e) {
                 System.out.println("Nao foi possivel inserir: " + e.getMessage());
             }
         } while (entrada.confirmar("Deseja inserir mais algum emprestimo?"));
@@ -57,13 +55,13 @@ public class TelaEmprestimo implements TelaEntidade {
             }
 
             if (entrada.confirmar("Alterar o aluno (atual: " + emprestimo.getAluno().getNome() + ")?")) {
-                Aluno aluno = telaAluno.escolher();
+                Aluno aluno = escolherAluno();
                 if (aluno != null) {
                     emprestimo.setAluno(aluno);
                 }
             }
             if (entrada.confirmar("Alterar o livro (atual: " + emprestimo.getLivro().getTitulo() + ")?")) {
-                Livro livro = telaLivro.escolher();
+                Livro livro = escolherLivro();
                 if (livro != null) {
                     emprestimo.setLivro(livro);
                 }
@@ -88,9 +86,10 @@ public class TelaEmprestimo implements TelaEntidade {
             }
 
             try {
+                // O controller devolve o documento relido do banco (item 7.d.7 do edital).
                 Emprestimo atualizado = controller.atualizar(emprestimo);
                 System.out.println("Emprestimo atualizado: " + atualizado);
-            } catch (IllegalStateException | SQLException e) {
+            } catch (IllegalStateException | MongoException e) {
                 System.out.println("Nao foi possivel atualizar: " + e.getMessage());
             }
         } while (entrada.confirmar("Deseja atualizar mais algum emprestimo?"));
@@ -104,6 +103,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 break;
             }
 
+            // "Nao" volta ao menu principal (item 7.c.5 do edital).
             if (!entrada.confirmar("Remover o emprestimo " + emprestimo.getIdEmprestimo() + "?")) {
                 break;
             }
@@ -111,7 +111,7 @@ public class TelaEmprestimo implements TelaEntidade {
             try {
                 controller.remover(emprestimo.getIdEmprestimo());
                 System.out.println("Emprestimo removido.");
-            } catch (IllegalStateException | SQLException e) {
+            } catch (IllegalStateException | MongoException e) {
                 System.out.println("Nao foi possivel remover: " + e.getMessage());
             }
         } while (entrada.confirmar("Deseja remover mais algum emprestimo?"));
@@ -141,7 +141,64 @@ public class TelaEmprestimo implements TelaEntidade {
                 }
                 System.out.println("Emprestimo nao encontrado.");
             }
-        } catch (SQLException e) {
+        } catch (MongoException e) {
+            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+            return null;
+        }
+    }
+
+    private Aluno escolherAluno() {
+        try {
+            List<Aluno> alunos = controller.listarAlunos();
+            if (alunos.isEmpty()) {
+                System.out.println("Nenhum aluno cadastrado.");
+                return null;
+            }
+            for (Aluno a : alunos) {
+                System.out.println(a.getIdAluno() + " - " + a.getNome() + " (" + a.getMatricula() + ")");
+            }
+            while (true) {
+                int id = entrada.lerInteiro("Digite o id do aluno (0 para voltar)");
+                if (id == 0) {
+                    return null;
+                }
+                Aluno aluno = controller.buscarAluno(id);
+                if (aluno != null) {
+                    return aluno;
+                }
+                System.out.println("Aluno nao encontrado.");
+            }
+        } catch (MongoException e) {
+            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+            return null;
+        }
+    }
+
+    // Mostra quantos exemplares estao livres, para o usuario nao escolher um livro esgotado.
+    // Quem decide e o controller (regra R4); aqui e so informacao.
+    private Livro escolherLivro() {
+        try {
+            List<Livro> livros = controller.listarLivros();
+            if (livros.isEmpty()) {
+                System.out.println("Nenhum livro cadastrado.");
+                return null;
+            }
+            for (Livro l : livros) {
+                System.out.println(l.getIdLivro() + " - " + l.getTitulo() + " (" + l.getAutor() + ")"
+                        + " - disponiveis: " + controller.contarDisponiveis(l));
+            }
+            while (true) {
+                int id = entrada.lerInteiro("Digite o id do livro (0 para voltar)");
+                if (id == 0) {
+                    return null;
+                }
+                Livro livro = controller.buscarLivro(id);
+                if (livro != null) {
+                    return livro;
+                }
+                System.out.println("Livro nao encontrado.");
+            }
+        } catch (MongoException e) {
             System.out.println("Erro ao acessar o banco: " + e.getMessage());
             return null;
         }

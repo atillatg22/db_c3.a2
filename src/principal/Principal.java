@@ -31,9 +31,9 @@ public class Principal {
         do {
             Menu.exibir("MENU PRINCIPAL",
                     "1 - Relatorios",
-                    "2 - Inserir registros",
-                    "3 - Remover registros",
-                    "4 - Atualizar registros",
+                    "2 - Inserir documentos",
+                    "3 - Remover documentos",
+                    "4 - Atualizar documentos",
                     "0 - Sair");
             opcao = entrada.lerInteiro("Opcao");
             switch (opcao) {
@@ -61,7 +61,7 @@ public class Principal {
     // Mostra as entidades e chama a tela da acao escolhida. Ao terminar, volta ao menu principal.
     private static void menuEntidades(String acao) {
         while (true) {
-            Menu.exibir(acao.toUpperCase() + " REGISTROS",
+            Menu.exibir(acao.toUpperCase() + " DOCUMENTOS",
                     "1 - Alunos",
                     "2 - Livros",
                     "3 - Emprestimos",
