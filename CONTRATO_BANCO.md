@@ -1,0 +1,89 @@
+# Banco da Biblioteca Escolar — MongoDB (C3)
+
+> Status: **proposta** — Atilla e Luiz precisam aprovar antes da etapa 1.
+> Esquema das coleções usado pelo script de criação, pelo model e pelos controllers.
+> A versão da C2 (PostgreSQL) está no histórico do Git e no diagrama relacional.
+
+Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblioteca_teste`).
+
+## Decisões de modelagem
+- **Mesmos nomes da C2.** O edital (item 4.IV) pede uma coleção com o mesmo nome de
+  cada tabela: `tb_alunos`, `tb_livros`, `tb_emprestimos`. Campos com os mesmos nomes das colunas.
+- **Ids numéricos próprios.** Cada documento guarda `id_aluno` / `id_livro` / `id_emprestimo`
+  (inteiro), como na C2. O `_id` (ObjectId) é criado pelo Mongo, mas o programa não usa
+  nem mostra (projeção `_id: 0`). Novo id = maior id da coleção + 1.
+- **Referência, não documento embutido.** `tb_emprestimos` guarda `id_aluno` e `id_livro`.
+  Assim a junção é feita com `$lookup` (exigida pelo edital) e a remoção consegue
+  checar se existem empréstimos ligados.
+- **Integridade no programa.** O Mongo não tem FK nem CHECK. O controller confere que aluno
+  e livro existem antes de gravar um empréstimo e pergunta antes de remover em cascata.
+- **Datas** são gravadas como `Date` do BSON (meia-noite UTC). Na tela continuam `dd/mm/aaaa`.
+
+## tb_alunos
+| campo | tipo BSON | regras |
+|---|---|---|
+| id_aluno | int | obrigatório, índice único |
+| nome | string | obrigatório, até 100 |
+| matricula | string | obrigatório, até 20, índice único |
+| turma | string | obrigatório, até 20 |
+| email | string | opcional (campo ausente ou null) |
+
+## tb_livros
+| campo | tipo BSON | regras |
+|---|---|---|
+| id_livro | int | obrigatório, índice único |
+| titulo | string | obrigatório, até 150 |
+| autor | string | obrigatório, até 100 |
+| genero | string | opcional |
+| ano_publicacao | int | opcional |
+| quantidade_exemplares | int | obrigatório, >= 0 (checado no programa) |
+
+## tb_emprestimos
+| campo | tipo BSON | regras |
+|---|---|---|
+| id_emprestimo | int | obrigatório, índice único |
+| id_aluno | int | obrigatório, referência a tb_alunos.id_aluno (índice simples) |
+| id_livro | int | obrigatório, referência a tb_livros.id_livro (índice simples) |
+| data_emprestimo | date | obrigatório |
+| data_prevista_devolucao | date | obrigatório, >= data_emprestimo |
+| data_devolucao | date | null até o livro ser devolvido; >= data_emprestimo |
+
+Exemplo de documento:
+```json
+{ "id_emprestimo": 7, "id_aluno": 2, "id_livro": 5,
+  "data_emprestimo": ISODate("2026-11-03"), "data_prevista_devolucao": ISODate("2026-11-17"),
+  "data_devolucao": null }
+```
+
+## Relacionamentos
+- um aluno tem vários empréstimos (1 para N)
+- um livro aparece em vários empréstimos (1 para N)
+- remover aluno ou livro: o programa conta os empréstimos ligados
+  (`countDocuments({id_aluno: X})`). Se houver, pergunta se deve apagá-los (`deleteMany`) antes.
+
+## Classes Java (iguais à C2)
+| classe | atributos |
+|---|---|
+| Aluno | idAluno, nome, matricula, turma, email |
+| Livro | idLivro, titulo, autor, genero, anoPublicacao, quantidadeExemplares |
+| Emprestimo | idEmprestimo, aluno (Aluno), livro (Livro), dataEmprestimo, dataPrevistaDevolucao, dataDevolucao (LocalDate) |
+
+## Exceções
+Controllers passam a lançar `com.mongodb.MongoException` (não verificada) no lugar de
+`SQLException`, e continuam usando `IllegalStateException` para regras de negócio.
+As telas capturam `IllegalStateException | MongoException`.
+
+## Relatórios (aggregate)
+- **Sumarização ($group):** total de empréstimos por aluno e por livro (com "em aberto" e "disponíveis").
+- **Junção ($lookup):** empréstimos com o nome do aluno e o título do livro, marcando os atrasados;
+  e só os empréstimos em atraso.
+
+## Configuração (`config.local.properties`)
+```
+mongo.uri=mongodb://USUARIO:SENHA@IP_DA_VM:27017/?authSource=admin
+mongo.banco=biblioteca
+# so para o script de migracao (le o banco da C2)
+pg.url=jdbc:postgresql://localhost:5432/db_projetodb
+pg.usuario=app_usuariodb
+pg.senha=
+```

@@ -1,0 +1,35 @@
+# Java / build
+target/
+out/
+bin/
+*.class
+*.jar
+
+# IDEs
+.idea/
+.vscode/
+*.iml
+
+# SO
+Thumbs.db
+.DS_Store
+
+# Credenciais locais (não versionar senha do banco)
+config.local.properties
+# Segredos
+.env
+.env.*
+
+# Claude Code: preferências pessoais e configurações locais
+CLAUDE.local.md
+.claude/settings.local.json
+
+# Obsidian: estado da interface (mantém as notas, ignora o layout pessoal)
+docs/notas/.obsidian/workspace*.json
+docs/notas/.obsidian/cache
+
+# macOS
+.DS_Store
+
+# Drivers baixados pelo executar.sh
+lib/

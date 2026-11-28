@@ -1,0 +1,29 @@
+erDiagram
+    TB_ALUNOS ||--o{ TB_EMPRESTIMOS : "tem"
+    TB_LIVROS ||--o{ TB_EMPRESTIMOS : "aparece em"
+
+    TB_ALUNOS {
+        integer id_aluno PK "NOT NULL"
+        varchar(100) nome "NOT NULL"
+        varchar(20) matricula UK "NOT NULL"
+        varchar(20) turma "NOT NULL"
+        varchar(100) email "NULL"
+    }
+
+    TB_LIVROS {
+        integer id_livro PK "NOT NULL"
+        varchar(150) titulo "NOT NULL"
+        varchar(100) autor "NOT NULL"
+        varchar(50) genero "NULL"
+        integer ano_publicacao "NULL"
+        integer quantidade_exemplares "NOT NULL, >= 0"
+    }
+
+    TB_EMPRESTIMOS {
+        integer id_emprestimo PK "NOT NULL"
+        integer id_aluno FK "NOT NULL"
+        integer id_livro FK "NOT NULL"
+        date data_emprestimo "NOT NULL"
+        date data_prevista_devolucao "NOT NULL"
+        date data_devolucao "NULL"
+    }
