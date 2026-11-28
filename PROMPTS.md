@@ -6,3 +6,4 @@ O registro da C2 está no repositório da C2.
 | Data | Quem | Fonte | Prompt | O que fizemos com a resposta |
 |---|---|---|---|---|
 | 28/11/2026 | Atilla | Claude (claude.ai) | Analisar o edital da C3 e o projeto da C2, preparar o repositório novo e dividir as tarefas. | Recebemos o repositório inicial com o template de agentes, o rascunho do contrato do MongoDB e a divisão de tarefas. Falta revisar e aprovar. |
+| 28/11/2026 | Atilla | Claude Code (Opus 5.5) | Etapa 1: ler o projeto e o edital, apontar divergências e implementar a base MongoDB (driver no executar.sh/pom, nova Conexao, MongoUtil, teste de ping). | Respondemos as dúvidas, aprovamos o plano e revisamos o código. A versão do driver (5.14.0) foi conferida na tabela oficial de compatibilidade com o MongoDB 4.4. O teste rodou contra o biblioteca_teste e o Atilla repetiu com o próprio config. Commit 12e9596 feito pelo Atilla. |
