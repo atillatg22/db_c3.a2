@@ -2,6 +2,9 @@ package conexion;
 
 import com.mongodb.ConnectionString;
 import com.mongodb.MongoClientSettings;
+import com.mongodb.MongoException;
+import com.mongodb.MongoSecurityException;
+import com.mongodb.MongoTimeoutException;
 import com.mongodb.client.MongoClient;
 import com.mongodb.client.MongoClients;
 import com.mongodb.client.MongoDatabase;
@@ -49,6 +52,18 @@ public class Conexao {
 
     public static String getNomeBanco() {
         return obter("mongo.banco");
+    }
+
+    // Traduz os erros de conexao mais comuns para uma mensagem clara (sem stack trace e sem a URI).
+    public static String descreverErro(MongoException e) {
+        if (e instanceof MongoTimeoutException) {
+            return "O MongoDB nao respondeu em " + TIMEOUT_SEGUNDOS + " segundos. "
+                    + "Confira se a VM esta ligada e o endereco em mongo.uri.";
+        }
+        if (e instanceof MongoSecurityException) {
+            return "O MongoDB recusou o usuario ou a senha de mongo.uri.";
+        }
+        return e.getMessage();
     }
 
     public static synchronized void fechar() {

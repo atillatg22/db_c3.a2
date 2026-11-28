@@ -1,6 +1,7 @@
 package tela;
 
 import com.mongodb.MongoException;
+import conexion.Conexao;
 import controller.ControllerEmprestimo;
 import model.Aluno;
 import model.Emprestimo;
@@ -41,7 +42,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 Emprestimo inserido = controller.inserir(emprestimo);
                 System.out.println("Emprestimo inserido: " + inserido);
             } catch (IllegalStateException | MongoException e) {
-                System.out.println("Nao foi possivel inserir: " + e.getMessage());
+                System.out.println("Nao foi possivel inserir: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja inserir mais algum emprestimo?"));
     }
@@ -90,7 +91,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 Emprestimo atualizado = controller.atualizar(emprestimo);
                 System.out.println("Emprestimo atualizado: " + atualizado);
             } catch (IllegalStateException | MongoException e) {
-                System.out.println("Nao foi possivel atualizar: " + e.getMessage());
+                System.out.println("Nao foi possivel atualizar: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja atualizar mais algum emprestimo?"));
     }
@@ -112,7 +113,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 controller.remover(emprestimo.getIdEmprestimo());
                 System.out.println("Emprestimo removido.");
             } catch (IllegalStateException | MongoException e) {
-                System.out.println("Nao foi possivel remover: " + e.getMessage());
+                System.out.println("Nao foi possivel remover: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja remover mais algum emprestimo?"));
     }
@@ -142,7 +143,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 System.out.println("Emprestimo nao encontrado.");
             }
         } catch (MongoException e) {
-            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+            System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
     }
@@ -169,7 +170,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 System.out.println("Aluno nao encontrado.");
             }
         } catch (MongoException e) {
-            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+            System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
     }
@@ -199,8 +200,14 @@ public class TelaEmprestimo implements TelaEntidade {
                 System.out.println("Livro nao encontrado.");
             }
         } catch (MongoException e) {
-            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+            System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
+    }
+
+    // Regra de negocio (IllegalStateException) mostra a propria mensagem; erro do Mongo passa
+    // pelo Conexao.descreverErro (ex.: "O MongoDB nao respondeu...").
+    private String mensagem(RuntimeException e) {
+        return e instanceof MongoException ? Conexao.descreverErro((MongoException) e) : e.getMessage();
     }
 }

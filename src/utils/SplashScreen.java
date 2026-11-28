@@ -1,16 +1,12 @@
 package utils;
 
+import com.mongodb.MongoException;
 import conexion.Conexao;
-
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 
 public class SplashScreen {
     private static final String SISTEMA = "SISTEMA DE BIBLIOTECA ESCOLAR";
-    // completar com os nomes de todos os integrantes do grupo
-    private static final String[] GRUPO = {"LUIZ", "ATILLA"};
+    // Nomes completos dos integrantes (item 6.b do edital).
+    private static final String[] GRUPO = {"ATILLA TAYLLER GAMA DA ROCHA", "LUIZ HENRIQUE BECALLI DE FARIA"};
 
     private String erroBanco;
 
@@ -19,14 +15,16 @@ public class SplashScreen {
         System.out.println(borda);
         linha(centralizar(SISTEMA));
         linha("");
-        linha("TOTAL DE REGISTROS EXISTENTES");
+        linha("TOTAL DE DOCUMENTOS EXISTENTES");
         linha("  1 - ALUNOS:      " + contar("tb_alunos"));
         linha("  2 - LIVROS:      " + contar("tb_livros"));
         linha("  3 - EMPRESTIMOS: " + contar("tb_emprestimos"));
         linha("");
-        linha("CRIADO POR: " + GRUPO[0]);
-        for (int i = 1; i < GRUPO.length; i++) {
-            linha("            " + GRUPO[i]);
+        // Os nomes ficam na linha de baixo, recuados: "CRIADO POR: " + nome completo
+        // passaria da largura da moldura.
+        linha("CRIADO POR:");
+        for (String integrante : GRUPO) {
+            linha("  " + integrante);
         }
         linha("");
         linha("DISCIPLINA: BANCO DE DADOS");
@@ -50,18 +48,18 @@ public class SplashScreen {
         return " ".repeat(margem) + texto;
     }
 
-    // select count(1) total_{entidade} from {entidade}
-    private String contar(String tabela) {
+    // db.<colecao>.countDocuments({})  -- consulta que conta os documentos (item 6.c do edital).
+    // Se a primeira contagem falhar, as outras nem tentam (evita esperar o timeout 3 vezes).
+    private String contar(String colecao) {
         if (erroBanco != null) {
             return "indisponivel";
         }
-        String sql = "select count(1) total_" + tabela + " from " + tabela;
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            return String.valueOf(rs.getInt(1));
-        } catch (SQLException e) {
+        try {
+            return String.valueOf(Conexao.getBanco().getCollection(colecao).countDocuments());
+        } catch (MongoException e) {
+            erroBanco = Conexao.descreverErro(e);
+            return "indisponivel";
+        } catch (IllegalStateException e) {   // config ausente ou incompleto
             erroBanco = e.getMessage();
             return "indisponivel";
         }
