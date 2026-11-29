@@ -67,9 +67,35 @@ public class CriarColecoes {
         List<Document> livros = fonte.lerLivros();
         List<Document> emprestimos = fonte.lerEmprestimos();
         Map<String, Long> totaisTabelas = fonte.contarTabelas();
+        // Confere a origem antes de apagar as colecoes: uma recusa aqui deixa o Mongo intacto.
+        verificarOrigem(fonte.getNome(), alunos, livros, emprestimos);
 
         criarColecoes(alunos, livros, emprestimos);
         compararTotais(fonte.getNome().toUpperCase(), totaisTabelas);
+    }
+
+    // Recusa a migracao quando ela apagaria as colecoes sem ter o que colocar no lugar, ou quando
+    // criaria emprestimos apontando para alunos/livros que nao existem. Biblioteca sem emprestimos e valida.
+    private static void verificarOrigem(String nomeFonte, List<Document> alunos, List<Document> livros,
+                                        List<Document> emprestimos) {
+        if (alunos.isEmpty() && livros.isEmpty() && emprestimos.isEmpty()) {
+            throw new IllegalStateException("As tres tabelas estao vazias no " + nomeFonte
+                    + ": nada para migrar. As colecoes do MongoDB nao foram alteradas.");
+        }
+        if (!emprestimos.isEmpty() && (alunos.isEmpty() || livros.isEmpty())) {
+            String vazia = alunos.isEmpty() ? "tb_alunos" : "tb_livros";
+            throw new IllegalStateException("A tabela " + vazia + " esta vazia no " + nomeFonte
+                    + ", mas tb_emprestimos nao: os emprestimos ficariam sem referencia. "
+                    + "As colecoes do MongoDB nao foram alteradas.");
+        }
+        String[] nomes = FonteRelacional.TABELAS;
+        List<List<Document>> dados = Arrays.asList(alunos, livros, emprestimos);
+        for (int i = 0; i < nomes.length; i++) {
+            if (dados.get(i).isEmpty()) {
+                System.out.println("Aviso: a tabela " + nomes[i] + " esta vazia no " + nomeFonte
+                        + "; a colecao sera criada sem documentos.");
+            }
+        }
     }
 
     private static void criarComExemplo() {

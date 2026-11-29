@@ -1,5 +1,7 @@
 package controller;
 
+import com.mongodb.ErrorCategory;
+import com.mongodb.MongoWriteException;
 import com.mongodb.client.MongoCollection;
 import conexion.Conexao;
 import model.Aluno;
@@ -37,11 +39,15 @@ public class ControllerAluno {
 
         int id = MongoUtil.proximoId(alunos(), "id_aluno");
         // db.tb_alunos.insertOne({id_aluno: ..., nome: ..., matricula: ..., turma: ..., email: ...})
-        alunos().insertOne(new Document("id_aluno", id)
-                .append("nome", aluno.getNome())
-                .append("matricula", aluno.getMatricula())
-                .append("turma", aluno.getTurma())
-                .append("email", MongoUtil.textoOuNull(aluno.getEmail())));
+        try {
+            alunos().insertOne(new Document("id_aluno", id)
+                    .append("nome", aluno.getNome())
+                    .append("matricula", aluno.getMatricula())
+                    .append("turma", aluno.getTurma())
+                    .append("email", MongoUtil.textoOuNull(aluno.getEmail())));
+        } catch (MongoWriteException e) {
+            throw traduzirMatriculaDuplicada(e);
+        }
         return buscar(id);
     }
 
@@ -55,11 +61,15 @@ public class ControllerAluno {
         }
 
         // db.tb_alunos.updateOne({id_aluno: X}, {$set: {nome: ..., matricula: ..., ...}})  -- o id nao muda
-        alunos().updateOne(new Document("id_aluno", aluno.getIdAluno()),
-                new Document("$set", new Document("nome", aluno.getNome())
-                        .append("matricula", aluno.getMatricula())
-                        .append("turma", aluno.getTurma())
-                        .append("email", MongoUtil.textoOuNull(aluno.getEmail()))));
+        try {
+            alunos().updateOne(new Document("id_aluno", aluno.getIdAluno()),
+                    new Document("$set", new Document("nome", aluno.getNome())
+                            .append("matricula", aluno.getMatricula())
+                            .append("turma", aluno.getTurma())
+                            .append("email", MongoUtil.textoOuNull(aluno.getEmail()))));
+        } catch (MongoWriteException e) {
+            throw traduzirMatriculaDuplicada(e);
+        }
         return buscar(aluno.getIdAluno());
     }
 
@@ -98,6 +108,17 @@ public class ControllerAluno {
             alunos.add(montar(d));
         }
         return alunos;
+    }
+
+    // A checagem existeMatricula acima nao basta com dois inserts ao mesmo tempo: os dois passam por ela.
+    // Quem garante a regra e o indice unico de matricula (erro 11000, DUPLICATE_KEY, no indice "matricula_1").
+    // Outros erros de escrita (inclusive id_aluno repetido, limitacao conhecida) seguem como vieram.
+    private RuntimeException traduzirMatriculaDuplicada(MongoWriteException e) {
+        if (e.getError().getCategory() == ErrorCategory.DUPLICATE_KEY
+                && e.getError().getMessage().contains("matricula_1")) {
+            return new IllegalStateException("Ja existe um aluno com essa matricula.", e);
+        }
+        return e;
     }
 
     private Aluno montar(Document d) {
