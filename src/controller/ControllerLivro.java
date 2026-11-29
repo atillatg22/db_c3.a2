@@ -1,55 +1,52 @@
 package controller;
 
+import com.mongodb.client.MongoCollection;
 import conexion.Conexao;
 import model.Livro;
+import org.bson.Document;
 
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.Year;
 import java.util.ArrayList;
 import java.util.List;
 
+// Acesso a tb_livros (e a tb_emprestimos para contar e apagar os emprestimos do livro).
+// Erros do banco chegam como MongoException (nao verificada); regras de negocio, como IllegalStateException.
 public class ControllerLivro {
 
-    public boolean existe(int idLivro) throws SQLException {
-        String sql = "SELECT COUNT(1) total FROM tb_livros WHERE id_livro = " + idLivro;
-        return contar(sql) > 0;
+    // db.tb_livros.countDocuments({id_livro: X})
+    public boolean existe(int idLivro) {
+        return livros().countDocuments(new Document("id_livro", idLivro)) > 0;
     }
 
-    public int contarEmprestimos(int idLivro) throws SQLException {
-        String sql = "SELECT COUNT(1) total FROM tb_emprestimos WHERE id_livro = " + idLivro;
-        return contar(sql);
+    // db.tb_emprestimos.countDocuments({id_livro: X})
+    public int contarEmprestimos(int idLivro) {
+        return (int) emprestimos().countDocuments(new Document("id_livro", idLivro));
     }
 
-    public int contarEmprestimosAbertos(int idLivro) throws SQLException {
-        String sql = "SELECT COUNT(1) total FROM tb_emprestimos WHERE id_livro = " + idLivro
-                + " AND data_devolucao IS NULL";
-        return contar(sql);
+    // Em aberto = ainda sem data de devolucao.
+    // db.tb_emprestimos.countDocuments({id_livro: X, data_devolucao: null})
+    public int contarEmprestimosAbertos(int idLivro) {
+        return (int) emprestimos().countDocuments(new Document("id_livro", idLivro)
+                .append("data_devolucao", null));
     }
 
-    public Livro inserir(Livro livro) throws SQLException {
+    // Devolve o documento relido do banco, ja com o id gerado.
+    public Livro inserir(Livro livro) {
         validar(livro);
 
-        String sql = "INSERT INTO tb_livros (titulo, autor, genero, ano_publicacao, quantidade_exemplares) VALUES ("
-                + SqlUtil.texto(livro.getTitulo()) + ", "
-                + SqlUtil.texto(livro.getAutor()) + ", "
-                + SqlUtil.texto(livro.getGenero()) + ", "
-                + SqlUtil.numero(livro.getAnoPublicacao()) + ", "
-                + livro.getQuantidadeExemplares()
-                + ") RETURNING id_livro";
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            livro.setIdLivro(rs.getInt(1));
-        }
-        return livro;
+        int id = MongoUtil.proximoId(livros(), "id_livro");
+        // db.tb_livros.insertOne({id_livro: ..., titulo: ..., autor: ..., genero: ..., ...})
+        livros().insertOne(new Document("id_livro", id)
+                .append("titulo", livro.getTitulo())
+                .append("autor", livro.getAutor())
+                .append("genero", MongoUtil.textoOuNull(livro.getGenero()))
+                .append("ano_publicacao", livro.getAnoPublicacao())
+                .append("quantidade_exemplares", livro.getQuantidadeExemplares()));
+        return buscar(id);
     }
 
-    public Livro atualizar(Livro livro) throws SQLException {
+    // Devolve o documento relido do banco, para a tela exibir como ficou (item 7.d.7 do edital).
+    public Livro atualizar(Livro livro) {
         if (!existe(livro.getIdLivro())) {
             throw new IllegalStateException("Livro nao encontrado.");
         }
@@ -58,23 +55,19 @@ public class ControllerLivro {
             throw new IllegalStateException("A quantidade nao pode ser menor que o numero de emprestimos em aberto.");
         }
 
-        String sql = "UPDATE tb_livros SET "
-                + "titulo = " + SqlUtil.texto(livro.getTitulo()) + ", "
-                + "autor = " + SqlUtil.texto(livro.getAutor()) + ", "
-                + "genero = " + SqlUtil.texto(livro.getGenero()) + ", "
-                + "ano_publicacao = " + SqlUtil.numero(livro.getAnoPublicacao()) + ", "
-                + "quantidade_exemplares = " + livro.getQuantidadeExemplares()
-                + " WHERE id_livro = " + livro.getIdLivro();
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement()) {
-            st.executeUpdate(sql);
-        }
+        // db.tb_livros.updateOne({id_livro: X}, {$set: {titulo: ..., autor: ..., ...}})  -- o id nao muda
+        livros().updateOne(new Document("id_livro", livro.getIdLivro()),
+                new Document("$set", new Document("titulo", livro.getTitulo())
+                        .append("autor", livro.getAutor())
+                        .append("genero", MongoUtil.textoOuNull(livro.getGenero()))
+                        .append("ano_publicacao", livro.getAnoPublicacao())
+                        .append("quantidade_exemplares", livro.getQuantidadeExemplares())));
         return buscar(livro.getIdLivro());
     }
 
     // Se o livro tem emprestimos, so remove quando apagarEmprestimos for true.
-    public void remover(int idLivro, boolean apagarEmprestimos) throws SQLException {
+    // Sem transacao: os emprestimos saem primeiro, para nunca sobrar emprestimo sem livro.
+    public void remover(int idLivro, boolean apagarEmprestimos) {
         if (!existe(idLivro)) {
             throw new IllegalStateException("Livro nao encontrado.");
         }
@@ -82,44 +75,29 @@ public class ControllerLivro {
             throw new IllegalStateException("Livro possui emprestimos e nao pode ser removido.");
         }
 
-        try (Connection conn = Conexao.getConexao()) {
-            conn.setAutoCommit(false);
-            try (Statement st = conn.createStatement()) {
-                st.executeUpdate("DELETE FROM tb_emprestimos WHERE id_livro = " + idLivro);
-                st.executeUpdate("DELETE FROM tb_livros WHERE id_livro = " + idLivro);
-                conn.commit();
-            } catch (SQLException e) {
-                conn.rollback();
-                throw e;
-            }
+        if (apagarEmprestimos) {
+            // db.tb_emprestimos.deleteMany({id_livro: X})
+            emprestimos().deleteMany(new Document("id_livro", idLivro));
         }
+        // db.tb_livros.deleteOne({id_livro: X})
+        livros().deleteOne(new Document("id_livro", idLivro));
     }
 
-    public Livro buscar(int idLivro) throws SQLException {
-        String sql = "SELECT id_livro, titulo, autor, genero, ano_publicacao, quantidade_exemplares "
-                + "FROM tb_livros WHERE id_livro = " + idLivro;
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            if (rs.next()) {
-                return montar(rs);
-            }
-        }
-        return null;
+    // db.tb_livros.find({id_livro: X}, {_id: 0}).limit(1)
+    public Livro buscar(int idLivro) {
+        Document d = livros().find(new Document("id_livro", idLivro))
+                .projection(new Document("_id", 0))
+                .first();
+        return d == null ? null : montar(d);
     }
 
-    public List<Livro> listar() throws SQLException {
-        String sql = "SELECT id_livro, titulo, autor, genero, ano_publicacao, quantidade_exemplares "
-                + "FROM tb_livros ORDER BY id_livro";
+    // db.tb_livros.find({}, {_id: 0}).sort({id_livro: 1})
+    public List<Livro> listar() {
         List<Livro> livros = new ArrayList<>();
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            while (rs.next()) {
-                livros.add(montar(rs));
-            }
+        for (Document d : livros().find()
+                .projection(new Document("_id", 0))
+                .sort(new Document("id_livro", 1))) {
+            livros.add(montar(d));
         }
         return livros;
     }
@@ -134,19 +112,17 @@ public class ControllerLivro {
         }
     }
 
-    private Livro montar(ResultSet rs) throws SQLException {
-        int ano = rs.getInt("ano_publicacao");
-        Integer anoPublicacao = rs.wasNull() ? null : ano;
-        return new Livro(rs.getInt("id_livro"), rs.getString("titulo"), rs.getString("autor"),
-                rs.getString("genero"), anoPublicacao, rs.getInt("quantidade_exemplares"));
+    // ano_publicacao pode ser null (campo opcional): getInteger devolve null nesse caso.
+    private Livro montar(Document d) {
+        return new Livro(d.getInteger("id_livro"), d.getString("titulo"), d.getString("autor"),
+                d.getString("genero"), d.getInteger("ano_publicacao"), d.getInteger("quantidade_exemplares"));
     }
 
-    private int contar(String sql) throws SQLException {
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            return rs.getInt("total");
-        }
+    private MongoCollection<Document> livros() {
+        return Conexao.getBanco().getCollection("tb_livros");
+    }
+
+    private MongoCollection<Document> emprestimos() {
+        return Conexao.getBanco().getCollection("tb_emprestimos");
     }
 }

@@ -1,9 +1,10 @@
 package tela;
 
+import com.mongodb.MongoException;
+import conexion.Conexao;
 import controller.ControllerLivro;
 import model.Livro;
 
-import java.sql.SQLException;
 import java.util.List;
 
 public class TelaLivro implements TelaEntidade {
@@ -25,10 +26,10 @@ public class TelaLivro implements TelaEntidade {
             livro.setQuantidadeExemplares(entrada.lerInteiro("Quantidade de exemplares"));
 
             try {
-                controller.inserir(livro);
-                System.out.println("Livro inserido: " + livro);
-            } catch (IllegalStateException | SQLException e) {
-                System.out.println("Nao foi possivel inserir: " + e.getMessage());
+                Livro inserido = controller.inserir(livro);
+                System.out.println("Livro inserido: " + inserido);
+            } catch (IllegalStateException | MongoException e) {
+                System.out.println("Nao foi possivel inserir: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja inserir mais algum livro?"));
     }
@@ -56,8 +57,8 @@ public class TelaLivro implements TelaEntidade {
             try {
                 Livro atualizado = controller.atualizar(livro);
                 System.out.println("Livro atualizado: " + atualizado);
-            } catch (IllegalStateException | SQLException e) {
-                System.out.println("Nao foi possivel atualizar: " + e.getMessage());
+            } catch (IllegalStateException | MongoException e) {
+                System.out.println("Nao foi possivel atualizar: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja atualizar mais algum livro?"));
     }
@@ -87,8 +88,8 @@ public class TelaLivro implements TelaEntidade {
                 }
                 controller.remover(livro.getIdLivro(), apagarEmprestimos);
                 System.out.println("Livro removido.");
-            } catch (IllegalStateException | SQLException e) {
-                System.out.println("Nao foi possivel remover: " + e.getMessage());
+            } catch (IllegalStateException | MongoException e) {
+                System.out.println("Nao foi possivel remover: " + mensagem(e));
             }
         } while (entrada.confirmar("Deseja remover mais algum livro?"));
     }
@@ -115,9 +116,15 @@ public class TelaLivro implements TelaEntidade {
                 }
                 System.out.println("Livro nao encontrado.");
             }
-        } catch (SQLException e) {
-            System.out.println("Erro ao acessar o banco: " + e.getMessage());
+        } catch (IllegalStateException | MongoException e) {
+            System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
+    }
+
+    // Regra de negocio (IllegalStateException) mostra a propria mensagem; erro do Mongo passa
+    // pelo Conexao.descreverErro (ex.: "O MongoDB nao respondeu...").
+    private String mensagem(RuntimeException e) {
+        return e instanceof MongoException ? Conexao.descreverErro((MongoException) e) : e.getMessage();
     }
 }
