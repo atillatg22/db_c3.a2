@@ -1,112 +1,208 @@
 # Sistema de Biblioteca Escolar
 
-> **C3 em andamento:** este README ainda descreve a versão PostgreSQL da C2. Será reescrito na etapa 6 (ver `docs/notas/divisao-tarefas.md`).
-
-Projeto da disciplina de Banco de Dados (FAESA, 2026/2, prof. Howard Roatti).
-Aplicacao de console em Java, com JDBC puro (sem ORM), sobre PostgreSQL. Controla
-alunos, livros e emprestimos, e gera relatorios de emprestimos e atrasos.
+Projeto C3 da disciplina de Banco de Dados (FAESA, 2026/2, prof. Howard Roatti).
+Aplicacao de console em Java sobre MongoDB, continuacao do projeto da C2
+(PostgreSQL). Controla alunos, livros e emprestimos, e gera relatorios de
+emprestimos e atrasos.
 
 **Video demonstrativo:** _adicionar o link do YouTube aqui_
 
-**Grupo:** _adicionar o nome completo de todos os integrantes aqui_
+**Grupo:**
+
+- Atilla Tayller Gama da Rocha
+- Luiz Henrique Becalli de Faria
 
 ## Pre-requisitos (Linux)
 
 - JDK 11 ou superior
-- PostgreSQL
-- `curl`, para baixar o driver JDBC
+- `git` e `curl` (o `curl` baixa os drivers na primeira execucao)
+- VM da disciplina, com MongoDB e PostgreSQL rodando pelo Docker Compose
 
-No Debian/Ubuntu:
+No Debian/Ubuntu, instale o Java e as ferramentas:
 
 ```bash
 sudo apt update
-sudo apt install default-jdk postgresql curl
-sudo systemctl start postgresql
+sudo apt install default-jdk git curl
+javac -version
 ```
 
-## 1. Preparar o banco
+O `javac -version` precisa mostrar a versao 11 ou superior.
 
-Crie o usuario e o banco (troque `sua_senha` por uma senha de sua escolha):
+## 1. Ligar os bancos
+
+Ligue a VM e, dentro dela, suba os containers:
 
 ```bash
-sudo -u postgres psql -c "CREATE USER app_usuariodb WITH PASSWORD 'sua_senha';"
-sudo -u postgres psql -c "CREATE DATABASE db_projetodb OWNER app_usuariodb;"
+cd ~/database_services
+docker compose up -d
+docker compose ps
 ```
 
-Da raiz do projeto, crie as tabelas:
+O `docker compose ps` deve mostrar os servicos do MongoDB e do PostgreSQL em
+execucao.
+
+## 2. Baixar o projeto
 
 ```bash
-psql -h localhost -U app_usuariodb -d db_projetodb -f sql/01_criar_tabelas.sql
+git clone https://github.com/atillatg22/db_c3.a2.git
+cd db_c3.a2
+chmod +x executar.sh
 ```
 
-Opcional: carregue dados ficticios para testar o sistema e os relatorios.
+Todos os comandos a seguir sao executados da raiz do projeto: o programa procura
+o `config.local.properties` e a pasta `sql/` a partir da pasta atual.
 
-```bash
-psql -h localhost -U app_usuariodb -d db_projetodb -f sql/02_dados_exemplo.sql
-```
-
-## 2. Configurar a conexao
+## 3. Configurar a conexao
 
 ```bash
 cp config.exemplo.properties config.local.properties
 ```
 
-Abra o `config.local.properties` e preencha `db.senha` (e os demais campos, se
-forem diferentes). Esse arquivo fica fora do Git.
+Abra o `config.local.properties` e preencha com os dados dos bancos da VM. Esse
+arquivo fica fora do Git.
 
-## 3. Executar
+| Chave | O que informar |
+|---|---|
+| `mongo.uri` | Troque `USUARIO` e `SENHA` pelos dados do MongoDB da VM |
+| `mongo.banco` | Nome do banco do sistema: `biblioteca` |
+| `pg.url` | Endereco e nome do banco PostgreSQL da C2 (so para a migracao) |
+| `pg.usuario` | Usuario do PostgreSQL |
+| `pg.senha` | Senha do PostgreSQL |
 
-Da raiz do projeto:
+Se o programa roda **dentro da VM**, mantenha `localhost` nos dois enderecos. Se
+roda em **outra maquina**, troque `localhost` pelo IP da VM (o comando
+`hostname -I`, executado na VM, mostra os enderecos dela).
+
+## 4. Testar a conexao
 
 ```bash
-chmod +x executar.sh
+./executar.sh teste.TesteConexao
+```
+
+Na primeira execucao o script baixa os drivers para a pasta `lib/`. O teste
+conecta no MongoDB, mostra a versao do servidor e termina com `RESULTADO: OK`.
+Ele so faz leituras.
+
+## 5. Criar as colecoes (migracao)
+
+O script `migracao.CriarColecoes` conecta no PostgreSQL, le as tabelas da C2 e
+cria as colecoes `tb_alunos`, `tb_livros` e `tb_emprestimos` no MongoDB.
+
+> **Atencao:** as tres colecoes do banco informado em `mongo.banco` sao apagadas
+> e recriadas a cada execucao. O que foi cadastrado pelo sistema se perde.
+
+Na primeira vez, se o PostgreSQL ainda nao tem as tabelas da C2, crie e popule as
+tabelas (scripts `sql/01_criar_tabelas.sql` e `sql/02_dados_exemplo.sql`):
+
+```bash
+./executar.sh migracao.CriarColecoes --preparar-relacional
+```
+
+Essa opcao so mexe no PostgreSQL. Se as tabelas ja existem, nada e alterado. O
+banco e o usuario informados em `pg.url` e `pg.usuario` precisam existir antes.
+
+Depois, faca a migracao:
+
+```bash
+./executar.sh migracao.CriarColecoes
+```
+
+No final o script compara o total de linhas de cada tabela com o total de
+documentos de cada colecao.
+
+| Opcao | O que faz |
+|---|---|
+| (sem opcao) | Le o PostgreSQL e recria as colecoes no MongoDB |
+| `--preparar-relacional` | Cria e popula as tabelas da C2 no PostgreSQL |
+| `--exemplo` | Recria as colecoes com dados de exemplo, sem usar o PostgreSQL |
+
+## 6. Executar o sistema
+
+```bash
 ./executar.sh
 ```
 
-O script baixa o driver JDBC na primeira execucao, compila e inicia o sistema.
+O script compila o projeto e inicia o sistema.
+
+Para usar outro banco sem editar o arquivo de configuracao (por exemplo, para
+testes):
+
+```bash
+JAVA_OPTS=-Dmongo.banco=biblioteca_teste ./executar.sh
+```
 
 ### Alternativa com Maven
 
-```bash
-mvn compile
-mvn exec:java
-```
+Em vez do `executar.sh`, e possivel usar o Maven, que precisa estar instalado
+(`sudo apt install maven`):
 
-Rode sempre da raiz do projeto: o programa procura o `config.local.properties`
-e as consultas de `src/sql` a partir da pasta atual.
+```bash
+mvn compile exec:java
+```
 
 ## Como usar
 
-Ao iniciar, o sistema mostra o nome da aplicacao, o total de registros de cada
-tabela e os integrantes do grupo. Depois, exibe o menu principal:
+Ao iniciar, o sistema mostra o nome da aplicacao, o total de documentos de cada
+colecao e os integrantes do grupo. Depois, exibe o menu principal:
 
 | Opcao | O que faz |
 |---|---|
 | 1 - Relatorios | Totais por aluno e por livro (agrupamento), emprestimos com aluno e livro e emprestimos em atraso (juncao) |
-| 2 - Inserir registros | Escolha a entidade e informe cada atributo |
-| 3 - Remover registros | Escolha a entidade e o registro pelo id, e confirme. Se um aluno ou livro tiver emprestimos, o sistema pergunta se deve remove-los tambem |
-| 4 - Atualizar registros | Escolha a entidade e o registro pelo id, e altere os atributos (Enter mantem o valor atual). O registro atualizado e exibido ao final |
+| 2 - Inserir documentos | Escolha a entidade e informe cada atributo |
+| 3 - Remover documentos | Escolha a entidade e o documento pelo id, e confirme. Se um aluno ou livro tiver emprestimos, o sistema pergunta se deve remove-los tambem |
+| 4 - Atualizar documentos | Escolha a entidade e o documento pelo id, e altere os atributos. Nos textos e datas, Enter mantem o valor atual; em outros campos o sistema pergunta antes se voce quer alterar. O documento atualizado e exibido ao final |
 | 0 - Sair | Encerra o programa |
 
-Ao final de cada operacao, o sistema pergunta se voce deseja repetir a acao. Se
-responder nao, volta ao menu principal. Datas usam o formato `dd/mm/aaaa`.
+Depois de inserir, remover ou atualizar, o sistema pergunta se voce deseja
+repetir a acao. Se responder nao, volta ao menu principal. Nao confirmar uma
+remocao tambem volta ao menu principal. Datas usam o formato `dd/mm/aaaa`. Na
+atualizacao, para apagar um campo opcional de texto (e-mail ou genero), digite
+`-`.
 
-Regras aplicadas nos emprestimos:
+Regras aplicadas pelo programa:
 
+- nao existem dois alunos com a mesma matricula;
+- a quantidade de exemplares nao pode ser negativa, nem menor que o numero de
+  emprestimos em aberto do livro;
+- o ano de publicacao, se informado, vai de 1 ate o ano atual;
 - a devolucao, prevista ou real, nao pode ser antes da data do emprestimo;
-- um livro so pode ser emprestado se houver exemplar disponivel.
+- a data de devolucao nao pode ser depois de hoje;
+- um livro so pode ser emprestado se houver exemplar disponivel;
+- ao remover um aluno ou livro com emprestimos, eles so sao apagados se voce
+  confirmar. Caso contrario, nada e removido.
+
+## Problemas comuns
+
+As duas primeiras mensagens aparecem no sistema. O teste de conexao e a migracao
+mostram o erro original do driver, em ingles (por exemplo,
+`Timed out while waiting for a server`).
+
+| Mensagem | O que conferir |
+|---|---|
+| `O MongoDB nao respondeu em 5 segundos` | VM ligada, containers em execucao e endereco em `mongo.uri` |
+| `O MongoDB recusou o usuario ou a senha` | Usuario e senha em `mongo.uri` |
+| `Arquivo config.local.properties nao encontrado` | Refaca o passo 3, na raiz do projeto |
 
 ## Estrutura de pastas
 
 | Pasta | Conteudo |
 |---|---|
 | `src/model` | Classes das entidades (`Aluno`, `Livro`, `Emprestimo`) |
-| `src/conexion` | Conexao JDBC com o PostgreSQL |
-| `src/sql` | Consultas SQL dos relatorios |
-| `src/controller` | Acesso ao banco, com SQL concatenado |
-| `src/utils` | Montagem dos menus e splash screen |
-| `src/reports` | Execucao e exibicao dos relatorios |
+| `src/conexion` | Conexao com o MongoDB (e com o PostgreSQL, usada pela migracao) |
+| `src/controller` | Acesso as colecoes e regras de negocio |
+| `src/migracao` | Script de criacao das colecoes |
+| `src/reports` | Relatorios com `aggregate` |
 | `src/tela` | Telas de console e leitura dos dados |
+| `src/utils` | Montagem dos menus e splash screen |
 | `src/principal` | Classe `Principal`, ponto de entrada |
-| `sql/` | Scripts de criacao das tabelas e de dados de exemplo |
-| `docs/` | Diagrama relacional |
+| `src/teste` | Teste de conexao |
+| `sql/` | Scripts das tabelas da C2 e dos dados de exemplo |
+| `docs/` | Diagrama relacional e edital |
+
+O esquema das colecoes esta descrito no [`CONTRATO_BANCO.md`](CONTRATO_BANCO.md).
+
+## Pendencia: Oracle x PostgreSQL
+
+O item 4 do edital pede que o script de criacao das colecoes leia um banco
+relacional **Oracle**. A C2 deste grupo foi feita em **PostgreSQL**, e a migracao
+le o PostgreSQL. Falta confirmar com o professor se isso e aceito.

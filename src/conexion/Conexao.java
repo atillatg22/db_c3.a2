@@ -82,15 +82,6 @@ public class Conexao {
         }
     }
 
-    /**
-     * Conexao JDBC da C2, mantida so para o projeto continuar compilando.
-     * Sai na etapa 3, quando os controllers, os relatorios e a splash passarem a usar o MongoDB.
-     */
-    @Deprecated
-    public static Connection getConexao() throws SQLException {
-        return getConexaoPostgres();
-    }
-
     // Uma propriedade passada na linha de comando (-Dmongo.banco=biblioteca_teste) tem prioridade
     // sobre o arquivo. Assim da para testar em outro banco sem editar o config.
     private static String obter(String chave) {
