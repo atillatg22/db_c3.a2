@@ -16,7 +16,8 @@ emprestimos e atrasos.
 
 - JDK 11 ou superior
 - `git` e `curl` (o `curl` baixa os drivers na primeira execucao)
-- VM da disciplina, com MongoDB e PostgreSQL rodando pelo Docker Compose
+- VM da disciplina, com o MongoDB rodando pelo Docker Compose
+- Um banco Oracle com um usuario que possa criar tabelas (origem da migracao)
 
 No Debian/Ubuntu, instale o Java e as ferramentas:
 
@@ -38,8 +39,8 @@ docker compose up -d
 docker compose ps
 ```
 
-O `docker compose ps` deve mostrar os servicos do MongoDB e do PostgreSQL em
-execucao.
+O `docker compose ps` deve mostrar o servico do MongoDB em execucao. O Oracle
+tambem precisa estar ligado para a migracao.
 
 ## 2. Baixar o projeto
 
@@ -65,11 +66,12 @@ arquivo fica fora do Git.
 |---|---|
 | `mongo.uri` | Troque `USUARIO` e `SENHA` pelos dados do MongoDB da VM |
 | `mongo.banco` | Nome do banco do sistema: `biblioteca` |
-| `pg.url` | Endereco e nome do banco PostgreSQL da C2 (so para a migracao) |
-| `pg.usuario` | Usuario do PostgreSQL |
-| `pg.senha` | Senha do PostgreSQL |
+| `ora.url` | Endereco, porta e nome do servico do Oracle (so para a migracao) |
+| `ora.usuario` | Usuario do Oracle |
+| `ora.senha` | Senha do Oracle |
+| `pg.url`, `pg.usuario`, `pg.senha` | PostgreSQL da C2 (so para a migracao com `--postgres`) |
 
-Se o programa roda **dentro da VM**, mantenha `localhost` nos dois enderecos. Se
+Se o programa roda **dentro da VM**, mantenha `localhost` nos enderecos. Se
 roda em **outra maquina**, troque `localhost` pelo IP da VM (o comando
 `hostname -I`, executado na VM, mostra os enderecos dela).
 
@@ -85,21 +87,23 @@ Ele so faz leituras.
 
 ## 5. Criar as colecoes (migracao)
 
-O script `migracao.CriarColecoes` conecta no PostgreSQL, le as tabelas da C2 e
+O script `migracao.CriarColecoes` conecta no Oracle, le as tabelas da C2 e
 cria as colecoes `tb_alunos`, `tb_livros` e `tb_emprestimos` no MongoDB.
 
 > **Atencao:** as tres colecoes do banco informado em `mongo.banco` sao apagadas
 > e recriadas a cada execucao. O que foi cadastrado pelo sistema se perde.
 
-Na primeira vez, se o PostgreSQL ainda nao tem as tabelas da C2, crie e popule as
-tabelas (scripts `sql/01_criar_tabelas.sql` e `sql/02_dados_exemplo.sql`):
+Na primeira vez, se o Oracle ainda nao tem as tabelas, crie e popule as tabelas
+(scripts da pasta `sql/oracle/`):
 
 ```bash
 ./executar.sh migracao.CriarColecoes --preparar-relacional
 ```
 
-Essa opcao so mexe no PostgreSQL. Se as tabelas ja existem, nada e alterado. O
-banco e o usuario informados em `pg.url` e `pg.usuario` precisam existir antes.
+Essa opcao so mexe no banco relacional. Se as tres tabelas ja existem, nada e
+alterado. O usuario informado em `ora.usuario` precisa existir antes. No Oracle a
+criacao de tabelas nao pode ser desfeita automaticamente: se o comando falhar no
+meio, confira as tabelas antes de rodar de novo.
 
 Depois, faca a migracao:
 
@@ -112,9 +116,13 @@ documentos de cada colecao.
 
 | Opcao | O que faz |
 |---|---|
-| (sem opcao) | Le o PostgreSQL e recria as colecoes no MongoDB |
-| `--preparar-relacional` | Cria e popula as tabelas da C2 no PostgreSQL |
-| `--exemplo` | Recria as colecoes com dados de exemplo, sem usar o PostgreSQL |
+| (sem opcao) | Le o Oracle e recria as colecoes no MongoDB |
+| `--preparar-relacional` | Cria e popula as tabelas no Oracle |
+| `--exemplo` | Recria as colecoes com dados de exemplo, sem usar banco relacional |
+| `--postgres` | Junto das duas primeiras, usa o PostgreSQL (banco da C2) no lugar do Oracle |
+
+A C2 deste grupo foi feita em PostgreSQL. Para migrar direto dele, rode
+`./executar.sh migracao.CriarColecoes --postgres`.
 
 ## 6. Executar o sistema
 
@@ -188,7 +196,7 @@ mostram o erro original do driver, em ingles (por exemplo,
 | Pasta | Conteudo |
 |---|---|
 | `src/model` | Classes das entidades (`Aluno`, `Livro`, `Emprestimo`) |
-| `src/conexion` | Conexao com o MongoDB (e com o PostgreSQL, usada pela migracao) |
+| `src/conexion` | Conexao com o MongoDB (e com Oracle e PostgreSQL, usada pela migracao) |
 | `src/controller` | Acesso as colecoes e regras de negocio |
 | `src/migracao` | Script de criacao das colecoes |
 | `src/reports` | Relatorios com `aggregate` |
@@ -200,9 +208,3 @@ mostram o erro original do driver, em ingles (por exemplo,
 | `docs/` | Diagrama relacional e edital |
 
 O esquema das colecoes esta descrito no [`CONTRATO_BANCO.md`](CONTRATO_BANCO.md).
-
-## Pendencia: Oracle x PostgreSQL
-
-O item 4 do edital pede que o script de criacao das colecoes leia um banco
-relacional **Oracle**. A C2 deste grupo foi feita em **PostgreSQL**, e a migracao
-le o PostgreSQL. Falta confirmar com o professor se isso e aceito.

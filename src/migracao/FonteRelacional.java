@@ -8,25 +8,33 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.Date;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-// Le o banco relacional da C2 (PostgreSQL) e transforma cada linha em um documento do MongoDB.
-public class FontePostgres {
+// Le o banco relacional (Oracle ou PostgreSQL) e transforma cada linha em um documento do MongoDB.
+public class FonteRelacional {
     static final String[] TABELAS = {"tb_alunos", "tb_livros", "tb_emprestimos"};
 
-    private static final String SCRIPT_TABELAS = "sql/01_criar_tabelas.sql";
-    private static final String SCRIPT_DADOS = "sql/02_dados_exemplo.sql";
+    // true = Oracle (padrao, item 4 do edital); false = PostgreSQL (banco usado na C2).
+    private final boolean oracle;
 
     // Transforma a linha atual do ResultSet em documento.
     private interface Montador {
         Document montar(ResultSet rs) throws SQLException;
+    }
+
+    public FonteRelacional(boolean oracle) {
+        this.oracle = oracle;
+    }
+
+    public String getNome() {
+        return oracle ? "Oracle" : "PostgreSQL";
     }
 
     public List<Document> lerAlunos() throws SQLException {
@@ -41,19 +49,17 @@ public class FontePostgres {
     public List<Document> lerLivros() throws SQLException {
         return ler("SELECT id_livro, titulo, autor, genero, ano_publicacao, quantidade_exemplares "
                         + "FROM tb_livros ORDER BY id_livro",
-                // getObject(..., Integer.class) devolve null quando a coluna e NULL (getInt devolveria 0).
                 rs -> new Document("id_livro", rs.getInt("id_livro"))
                         .append("titulo", rs.getString("titulo"))
                         .append("autor", rs.getString("autor"))
                         .append("genero", MongoUtil.textoOuNull(rs.getString("genero")))
-                        .append("ano_publicacao", rs.getObject("ano_publicacao", Integer.class))
+                        .append("ano_publicacao", inteiroOuNull(rs, "ano_publicacao"))
                         .append("quantidade_exemplares", rs.getInt("quantidade_exemplares")));
     }
 
     public List<Document> lerEmprestimos() throws SQLException {
         return ler("SELECT id_emprestimo, id_aluno, id_livro, data_emprestimo, data_prevista_devolucao, "
                         + "data_devolucao FROM tb_emprestimos ORDER BY id_emprestimo",
-                // A coluna DATE vem como LocalDate (sem fuso) e vira Date em UTC pelo MongoUtil.
                 rs -> new Document("id_emprestimo", rs.getInt("id_emprestimo"))
                         .append("id_aluno", rs.getInt("id_aluno"))
                         .append("id_livro", rs.getInt("id_livro"))
@@ -65,7 +71,7 @@ public class FontePostgres {
     // Total de linhas de cada tabela, para comparar com o total de documentos no final.
     public Map<String, Long> contarTabelas() throws SQLException {
         Map<String, Long> totais = new LinkedHashMap<>();
-        try (Connection conn = Conexao.getConexaoPostgres();
+        try (Connection conn = conectar();
              Statement st = conn.createStatement()) {
             for (String tabela : TABELAS) {
                 try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM " + tabela)) {
@@ -78,36 +84,33 @@ public class FontePostgres {
     }
 
     /**
-     * Cria as tabelas da C2 e carrega os dados de exemplo (sql/01 e sql/02), sem apagar nada.
+     * Cria as tabelas da C2 e carrega os dados de exemplo, sem apagar nada.
+     * Scripts: sql/oracle/ (Oracle) ou sql/ (PostgreSQL).
      * Devolve false se as 3 tabelas ja existirem (nao faz nada).
      * Se so uma parte existir, para com erro: o banco precisa ser conferido por uma pessoa.
      */
     public boolean prepararRelacional() throws SQLException, IOException {
-        String criar = Files.readString(Path.of(SCRIPT_TABELAS));
-        String dados = Files.readString(Path.of(SCRIPT_DADOS));
+        String pasta = oracle ? "sql/oracle/" : "sql/";
+        String criar = Files.readString(Path.of(pasta + "01_criar_tabelas.sql"));
+        String dados = Files.readString(Path.of(pasta + "02_dados_exemplo.sql"));
 
-        try (Connection conn = Conexao.getConexaoPostgres();
+        try (Connection conn = conectar();
              Statement st = conn.createStatement()) {
-            int existentes;
-            try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM information_schema.tables "
-                    + "WHERE table_schema = current_schema() "
-                    + "AND table_name IN ('tb_alunos', 'tb_livros', 'tb_emprestimos')")) {
-                rs.next();
-                existentes = rs.getInt(1);
-            }
+            int existentes = contarTabelasExistentes(st);
             if (existentes == TABELAS.length) {
                 return false;
             }
             if (existentes > 0) {
-                throw new IllegalStateException("So " + existentes + " das 3 tabelas existem no PostgreSQL. "
-                        + "Confira o banco manualmente; o script nao apaga tabelas.");
+                throw new IllegalStateException("So " + existentes + " das 3 tabelas existem no " + getNome()
+                        + ". Confira o banco manualmente; o script nao apaga tabelas.");
             }
 
-            // No PostgreSQL o CREATE TABLE tambem entra na transacao: ou cria e popula tudo, ou nada.
+            // No PostgreSQL o CREATE TABLE entra na transacao. No Oracle cada CREATE TABLE ja e
+            // confirmado na hora; a transacao vale apenas para os INSERTs.
             conn.setAutoCommit(false);
             try {
-                st.execute(criar);   // o driver aceita varios comandos separados por ';'
-                st.execute(dados);
+                executarScript(st, criar);
+                executarScript(st, dados);
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
@@ -117,9 +120,41 @@ public class FontePostgres {
         return true;
     }
 
+    private int contarTabelasExistentes(Statement st) throws SQLException {
+        // O Oracle guarda os nomes das tabelas em maiusculas na visao user_tables.
+        String sql = oracle
+                ? "SELECT COUNT(*) FROM user_tables "
+                        + "WHERE table_name IN ('TB_ALUNOS', 'TB_LIVROS', 'TB_EMPRESTIMOS')"
+                : "SELECT COUNT(*) FROM information_schema.tables WHERE table_schema = current_schema() "
+                        + "AND table_name IN ('tb_alunos', 'tb_livros', 'tb_emprestimos')";
+        try (ResultSet rs = st.executeQuery(sql)) {
+            rs.next();
+            return rs.getInt(1);
+        }
+    }
+
+    private void executarScript(Statement st, String script) throws SQLException {
+        if (!oracle) {
+            st.execute(script);   // o driver do PostgreSQL aceita varios comandos separados por ';'
+            return;
+        }
+        // O driver do Oracle executa um comando por vez, sem o ';' no final.
+        // Antes de dividir, retiramos as linhas de comentario.
+        String semComentarios = script.replaceAll("(?m)^\\s*--.*$", "");
+        for (String comando : semComentarios.split(";")) {
+            if (!comando.trim().isEmpty()) {
+                st.execute(comando.trim());
+            }
+        }
+    }
+
+    private Connection conectar() throws SQLException {
+        return oracle ? Conexao.getConexaoOracle() : Conexao.getConexaoPostgres();
+    }
+
     private List<Document> ler(String sql, Montador montador) throws SQLException {
         List<Document> documentos = new ArrayList<>();
-        try (Connection conn = Conexao.getConexaoPostgres();
+        try (Connection conn = conectar();
              Statement st = conn.createStatement();
              ResultSet rs = st.executeQuery(sql)) {
             while (rs.next()) {
@@ -129,7 +164,15 @@ public class FontePostgres {
         return documentos;
     }
 
+    // getInt devolve 0 quando a coluna e NULL; wasNull() diz se era NULL.
+    private static Integer inteiroOuNull(ResultSet rs, String coluna) throws SQLException {
+        int valor = rs.getInt(coluna);
+        return rs.wasNull() ? null : valor;
+    }
+
+    // A coluna DATE vira LocalDate (sem fuso) e depois Date em UTC pelo MongoUtil.
     private static java.util.Date data(ResultSet rs, String coluna) throws SQLException {
-        return MongoUtil.paraDate(rs.getObject(coluna, LocalDate.class));
+        Date valor = rs.getDate(coluna);
+        return valor == null ? null : MongoUtil.paraDate(valor.toLocalDate());
     }
 }

@@ -9,7 +9,8 @@ cd "$(dirname "$0")"
 
 MAVEN="https://repo1.maven.org/maven2/org"
 MONGO_VERSAO="5.14.0"   # compativel com MongoDB 4.4 (tabela oficial do driver Java)
-PG_VERSAO="42.7.4"      # usado so pelo script de migracao (le o banco da C2)
+ORACLE_VERSAO="21.15.0.0"   # usado so pelo script de migracao (origem padrao)
+PG_VERSAO="42.7.4"      # usado so pelo script de migracao com --postgres
 
 # Cada linha: arquivo em lib/ e URL de download.
 JARS="
@@ -17,6 +18,7 @@ bson-$MONGO_VERSAO.jar $MAVEN/mongodb/bson/$MONGO_VERSAO/bson-$MONGO_VERSAO.jar
 mongodb-driver-core-$MONGO_VERSAO.jar $MAVEN/mongodb/mongodb-driver-core/$MONGO_VERSAO/mongodb-driver-core-$MONGO_VERSAO.jar
 mongodb-driver-sync-$MONGO_VERSAO.jar $MAVEN/mongodb/mongodb-driver-sync/$MONGO_VERSAO/mongodb-driver-sync-$MONGO_VERSAO.jar
 postgresql-$PG_VERSAO.jar $MAVEN/postgresql/postgresql/$PG_VERSAO/postgresql-$PG_VERSAO.jar
+ojdbc11-$ORACLE_VERSAO.jar https://repo1.maven.org/maven2/com/oracle/database/jdbc/ojdbc11/$ORACLE_VERSAO/ojdbc11-$ORACLE_VERSAO.jar
 "
 
 mkdir -p lib

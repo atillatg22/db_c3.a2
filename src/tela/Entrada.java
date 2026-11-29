@@ -117,6 +117,22 @@ public class Entrada {
         }
     }
 
+    // Igual ao lerData, mas devolve null se o usuario so apertar Enter.
+    public LocalDate lerDataOpcional(String rotulo) {
+        while (true) {
+            System.out.print(rotulo + " (dd/mm/aaaa, Enter para deixar vazio): ");
+            String valor = lerLinha();
+            if (valor.isEmpty()) {
+                return null;
+            }
+            try {
+                return LocalDate.parse(valor, FORMATO_DATA);
+            } catch (DateTimeParseException e) {
+                System.out.println("Data invalida. Use o formato dd/mm/aaaa.");
+            }
+        }
+    }
+
     // Mostra o valor atual e mantem ele se o usuario so apertar Enter.
     public LocalDate editarData(String rotulo, LocalDate atual) {
         while (true) {
