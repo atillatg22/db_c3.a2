@@ -10,6 +10,8 @@ import org.bson.Document;
 
 import java.io.IOException;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -18,31 +20,35 @@ import java.util.Map;
  * Script de criacao das colecoes (item 4 do edital).
  *
  * Uso (da raiz do projeto):
- *   ./executar.sh migracao.CriarColecoes                        le o PostgreSQL da C2 e cria as colecoes
- *   ./executar.sh migracao.CriarColecoes --exemplo              cria as colecoes com dados de exemplo, sem PostgreSQL
- *   ./executar.sh migracao.CriarColecoes --preparar-relacional  cria e popula as tabelas da C2 no PostgreSQL
+ *   ./executar.sh migracao.CriarColecoes                        le o Oracle e cria as colecoes
+ *   ./executar.sh migracao.CriarColecoes --preparar-relacional  cria e popula as tabelas no Oracle
+ *   ./executar.sh migracao.CriarColecoes --exemplo              cria as colecoes com dados de exemplo, sem banco
+ *                                                               relacional
+ * Acrescente --postgres as duas primeiras formas para usar o PostgreSQL (banco da C2) no lugar do Oracle.
  *
  * As colecoes sao apagadas e recriadas a cada execucao: rodar de novo nao duplica documentos.
  */
 public class CriarColecoes {
 
     public static void main(String[] args) {
-        String opcao = args.length == 0 ? "" : args[0];
+        List<String> opcoes = new ArrayList<>(Arrays.asList(args));
+        boolean oracle = !opcoes.remove("--postgres");
+        String opcao = opcoes.isEmpty() ? "" : opcoes.get(0);
         int codigoSaida = 0;
         try {
             switch (opcao) {
                 case "":
-                    migrarDoPostgres();
+                    migrar(new FonteRelacional(oracle));
                     break;
                 case "--exemplo":
                     criarComExemplo();
                     break;
                 case "--preparar-relacional":
-                    prepararRelacional();
+                    prepararRelacional(new FonteRelacional(oracle));
                     break;
                 default:
                     System.out.println("Opcao desconhecida: " + opcao);
-                    System.out.println("Use: (sem opcao) | --exemplo | --preparar-relacional");
+                    System.out.println("Use: (sem opcao) | --preparar-relacional | --exemplo  [--postgres]");
                     codigoSaida = 1;
             }
         } catch (SQLException | IOException | IllegalStateException | IllegalArgumentException | MongoException e) {
@@ -54,21 +60,20 @@ public class CriarColecoes {
         System.exit(codigoSaida);
     }
 
-    private static void migrarDoPostgres() throws SQLException {
-        System.out.println("Lendo as tabelas do PostgreSQL...");
-        // Le tudo ANTES de mexer no Mongo: se o PostgreSQL falhar, as colecoes atuais ficam intactas.
-        FontePostgres fonte = new FontePostgres();
+    private static void migrar(FonteRelacional fonte) throws SQLException {
+        System.out.println("Lendo as tabelas do " + fonte.getNome() + "...");
+        // Le tudo ANTES de mexer no Mongo: se o banco relacional falhar, as colecoes atuais ficam intactas.
         List<Document> alunos = fonte.lerAlunos();
         List<Document> livros = fonte.lerLivros();
         List<Document> emprestimos = fonte.lerEmprestimos();
         Map<String, Long> totaisTabelas = fonte.contarTabelas();
 
         criarColecoes(alunos, livros, emprestimos);
-        compararTotais("POSTGRESQL", totaisTabelas);
+        compararTotais(fonte.getNome().toUpperCase(), totaisTabelas);
     }
 
     private static void criarComExemplo() {
-        System.out.println("Usando os dados de exemplo (sem PostgreSQL)...");
+        System.out.println("Usando os dados de exemplo (sem banco relacional)...");
         List<Document> alunos = DadosExemplo.alunos();
         List<Document> livros = DadosExemplo.livros();
         List<Document> emprestimos = DadosExemplo.emprestimos();
@@ -82,14 +87,15 @@ public class CriarColecoes {
         compararTotais("ESPERADO", esperado);
     }
 
-    private static void prepararRelacional() throws SQLException, IOException {
-        System.out.println("Preparando as tabelas da C2 no PostgreSQL...");
-        if (new FontePostgres().prepararRelacional()) {
-            System.out.println("Tabelas criadas e dados de exemplo inseridos (sql/01 e sql/02).");
+    private static void prepararRelacional(FonteRelacional fonte) throws SQLException, IOException {
+        System.out.println("Preparando as tabelas da C2 no " + fonte.getNome() + "...");
+        if (fonte.prepararRelacional()) {
+            System.out.println("Tabelas criadas e dados de exemplo inseridos.");
         } else {
-            System.out.println("As tabelas ja existem no PostgreSQL. Nada foi alterado.");
+            System.out.println("As tabelas ja existem no " + fonte.getNome() + ". Nada foi alterado.");
         }
-        System.out.println("Agora rode: ./executar.sh migracao.CriarColecoes");
+        String extra = fonte.getNome().equals("Oracle") ? "" : " --postgres";
+        System.out.println("Agora rode: ./executar.sh migracao.CriarColecoes" + extra);
     }
 
     private static void criarColecoes(List<Document> alunos, List<Document> livros, List<Document> emprestimos) {

@@ -7,7 +7,7 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
-// Os mesmos dados do sql/02_dados_exemplo.sql, para criar as colecoes sem o PostgreSQL (opcao --exemplo).
+// Os mesmos dados do sql/02_dados_exemplo.sql, para criar as colecoes sem banco relacional (opcao --exemplo).
 // As datas sao relativas ao dia de hoje, para sempre existir emprestimo em atraso.
 public class DadosExemplo {
 

@@ -24,7 +24,13 @@
             <artifactId>mongodb-driver-sync</artifactId>
             <version>5.14.0</version>
         </dependency>
-        <!-- PostgreSQL: usado so pelo script de migracao (le o banco da C2). -->
+        <!-- Oracle: usado so pelo script de migracao (origem padrao). -->
+        <dependency>
+            <groupId>com.oracle.database.jdbc</groupId>
+            <artifactId>ojdbc11</artifactId>
+            <version>21.15.0.0</version>
+        </dependency>
+        <!-- PostgreSQL: usado so pelo script de migracao com a opcao de PostgreSQL. -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>

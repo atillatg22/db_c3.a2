@@ -40,14 +40,21 @@ public class Conexao {
 
     // Devolve o banco configurado em mongo.banco. A conexao so e aberta de fato no primeiro comando.
     public static synchronized MongoDatabase getBanco() {
-        if (cliente == null) {
-            MongoClientSettings settings = MongoClientSettings.builder()
-                    .applyConnectionString(new ConnectionString(obter("mongo.uri")))
-                    .applyToClusterSettings(b -> b.serverSelectionTimeout(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS))
-                    .build();
-            cliente = MongoClients.create(settings);
+        try {
+            if (cliente == null) {
+                MongoClientSettings settings = MongoClientSettings.builder()
+                        .applyConnectionString(new ConnectionString(obter("mongo.uri")))
+                        .applyToClusterSettings(b -> b.serverSelectionTimeout(TIMEOUT_SEGUNDOS, TimeUnit.SECONDS))
+                        .build();
+                cliente = MongoClients.create(settings);
+            }
+            return cliente.getDatabase(getNomeBanco());
+        } catch (IllegalArgumentException e) {
+            // URI ou nome de banco mal escritos. Vira IllegalStateException, que as telas ja tratam.
+            // A mensagem do driver nao e exibida porque pode conter parte da URI.
+            throw new IllegalStateException("Confira mongo.uri e mongo.banco no " + ARQUIVO_CONFIG
+                    + ": um dos dois esta mal escrito.", e);
         }
-        return cliente.getDatabase(getNomeBanco());
     }
 
     public static String getNomeBanco() {
@@ -70,6 +77,16 @@ public class Conexao {
         if (cliente != null) {
             cliente.close();
             cliente = null;
+        }
+    }
+
+    // Conexao JDBC com o Oracle, origem padrao da migracao (item 4 do edital).
+    // Usada so pelo script de migracao (pacote migracao).
+    public static Connection getConexaoOracle() throws SQLException {
+        try {
+            return DriverManager.getConnection(obter("ora.url"), obter("ora.usuario"), obter("ora.senha"));
+        } catch (IllegalStateException e) {
+            throw new SQLException(e.getMessage(), e);
         }
     }
 
