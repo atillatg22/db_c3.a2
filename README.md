@@ -136,8 +136,8 @@ mongo.banco=biblioteca
 ora.url=jdbc:oracle:thin:@//localhost:1521/XEPDB1
 ora.usuario=system
 ora.senha=oracle
-# so para a migracao com --postgres; o banco do final da URL precisa existir
-pg.url=jdbc:postgresql://localhost:5432/db_projetodb
+# so para a migracao com --postgres (banco padrao "postgres" da VM)
+pg.url=jdbc:postgresql://localhost:5432/postgres
 pg.usuario=postgres
 pg.senha=postgres
 ```
