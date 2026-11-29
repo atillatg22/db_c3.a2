@@ -17,6 +17,14 @@
     </properties>
 
     <dependencies>
+        <!-- Driver oficial do MongoDB: so executa comandos, nao monta consultas (FAQ do edital).
+             5.14.x e compativel com o MongoDB 4.4 da VM. Traz bson e mongodb-driver-core junto. -->
+        <dependency>
+            <groupId>org.mongodb</groupId>
+            <artifactId>mongodb-driver-sync</artifactId>
+            <version>5.14.0</version>
+        </dependency>
+        <!-- PostgreSQL: usado so pelo script de migracao (le o banco da C2). -->
         <dependency>
             <groupId>org.postgresql</groupId>
             <artifactId>postgresql</artifactId>

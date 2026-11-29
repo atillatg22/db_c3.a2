@@ -1,127 +1,129 @@
 package controller;
 
+import com.mongodb.client.MongoCollection;
+import com.mongodb.client.model.Aggregates;
+import com.mongodb.client.model.Filters;
+import com.mongodb.client.model.Projections;
+import com.mongodb.client.model.Sorts;
+import com.mongodb.client.model.Updates;
 import conexion.Conexao;
 import model.Aluno;
 import model.Emprestimo;
 import model.Livro;
+import org.bson.Document;
+import org.bson.conversions.Bson;
 
-import java.sql.Connection;
-import java.sql.ResultSet;
-import java.sql.SQLException;
-import java.sql.Statement;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 
+// Acesso a tb_emprestimos. Le tb_alunos e tb_livros direto no Mongo: nao depende do
+// ControllerAluno nem do ControllerLivro (ver divisao de tarefas, bloco 1).
+// Erros do banco chegam como MongoException (nao verificada); regras de negocio, como IllegalStateException.
 public class ControllerEmprestimo {
-    private final ControllerAluno controllerAluno = new ControllerAluno();
-    private final ControllerLivro controllerLivro = new ControllerLivro();
 
-    public boolean existe(int idEmprestimo) throws SQLException {
-        String sql = "SELECT COUNT(1) total FROM tb_emprestimos WHERE id_emprestimo = " + idEmprestimo;
-        return contar(sql) > 0;
+    public boolean existe(int idEmprestimo) {
+        return emprestimos().countDocuments(Filters.eq("id_emprestimo", idEmprestimo)) > 0;
     }
 
-    public Emprestimo inserir(Emprestimo emprestimo) throws SQLException {
+    public Emprestimo inserir(Emprestimo emprestimo) {
         validar(emprestimo);
 
-        String sql = "INSERT INTO tb_emprestimos "
-                + "(id_aluno, id_livro, data_emprestimo, data_prevista_devolucao, data_devolucao) VALUES ("
-                + emprestimo.getAluno().getIdAluno() + ", "
-                + emprestimo.getLivro().getIdLivro() + ", "
-                + SqlUtil.data(emprestimo.getDataEmprestimo()) + ", "
-                + SqlUtil.data(emprestimo.getDataPrevistaDevolucao()) + ", "
-                + SqlUtil.data(emprestimo.getDataDevolucao())
-                + ") RETURNING id_emprestimo";
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            emprestimo.setIdEmprestimo(rs.getInt(1));
-        }
-        return emprestimo;
+        int id = MongoUtil.proximoId(emprestimos(), "id_emprestimo");
+        // db.tb_emprestimos.insertOne({id_emprestimo: ..., id_aluno: ..., ...})
+        emprestimos().insertOne(new Document("id_emprestimo", id)
+                .append("id_aluno", emprestimo.getAluno().getIdAluno())
+                .append("id_livro", emprestimo.getLivro().getIdLivro())
+                .append("data_emprestimo", MongoUtil.paraDate(emprestimo.getDataEmprestimo()))
+                .append("data_prevista_devolucao", MongoUtil.paraDate(emprestimo.getDataPrevistaDevolucao()))
+                .append("data_devolucao", MongoUtil.paraDate(emprestimo.getDataDevolucao())));
+        return buscar(id);
     }
 
-    public Emprestimo atualizar(Emprestimo emprestimo) throws SQLException {
+    // Devolve o documento relido do banco, para a tela exibir como ficou (item 7.d.7 do edital).
+    public Emprestimo atualizar(Emprestimo emprestimo) {
         if (!existe(emprestimo.getIdEmprestimo())) {
             throw new IllegalStateException("Emprestimo nao encontrado.");
         }
         validar(emprestimo);
 
-        String sql = "UPDATE tb_emprestimos SET "
-                + "id_aluno = " + emprestimo.getAluno().getIdAluno() + ", "
-                + "id_livro = " + emprestimo.getLivro().getIdLivro() + ", "
-                + "data_emprestimo = " + SqlUtil.data(emprestimo.getDataEmprestimo()) + ", "
-                + "data_prevista_devolucao = " + SqlUtil.data(emprestimo.getDataPrevistaDevolucao()) + ", "
-                + "data_devolucao = " + SqlUtil.data(emprestimo.getDataDevolucao())
-                + " WHERE id_emprestimo = " + emprestimo.getIdEmprestimo();
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement()) {
-            st.executeUpdate(sql);
-        }
+        // db.tb_emprestimos.updateOne({id_emprestimo: X}, {$set: {...}})  -- o id nao muda
+        emprestimos().updateOne(Filters.eq("id_emprestimo", emprestimo.getIdEmprestimo()), Updates.combine(
+                Updates.set("id_aluno", emprestimo.getAluno().getIdAluno()),
+                Updates.set("id_livro", emprestimo.getLivro().getIdLivro()),
+                Updates.set("data_emprestimo", MongoUtil.paraDate(emprestimo.getDataEmprestimo())),
+                Updates.set("data_prevista_devolucao", MongoUtil.paraDate(emprestimo.getDataPrevistaDevolucao())),
+                Updates.set("data_devolucao", MongoUtil.paraDate(emprestimo.getDataDevolucao()))));
         return buscar(emprestimo.getIdEmprestimo());
     }
 
-    // Emprestimo nao e referenciado por nenhuma outra tabela, entao a remocao e direta.
-    public void remover(int idEmprestimo) throws SQLException {
+    // Emprestimo nao e referenciado por nenhuma outra colecao, entao a remocao e direta.
+    public void remover(int idEmprestimo) {
         if (!existe(idEmprestimo)) {
             throw new IllegalStateException("Emprestimo nao encontrado.");
         }
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement()) {
-            st.executeUpdate("DELETE FROM tb_emprestimos WHERE id_emprestimo = " + idEmprestimo);
-        }
+        emprestimos().deleteOne(Filters.eq("id_emprestimo", idEmprestimo));
     }
 
-    public Emprestimo buscar(int idEmprestimo) throws SQLException {
-        String sql = "SELECT e.id_emprestimo, e.data_emprestimo, e.data_prevista_devolucao, e.data_devolucao, "
-                + "a.id_aluno, a.nome, a.matricula, a.turma, a.email, "
-                + "l.id_livro, l.titulo, l.autor, l.genero, l.ano_publicacao, l.quantidade_exemplares "
-                + "FROM tb_emprestimos e "
-                + "JOIN tb_alunos a ON a.id_aluno = e.id_aluno "
-                + "JOIN tb_livros l ON l.id_livro = e.id_livro "
-                + "WHERE e.id_emprestimo = " + idEmprestimo;
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            if (rs.next()) {
-                return montar(rs);
-            }
-        }
-        return null;
+    public Emprestimo buscar(int idEmprestimo) {
+        List<Emprestimo> resultado = consultarComAlunoELivro(Filters.eq("id_emprestimo", idEmprestimo));
+        return resultado.isEmpty() ? null : resultado.get(0);
     }
 
-    public List<Emprestimo> listar() throws SQLException {
-        String sql = "SELECT e.id_emprestimo, e.data_emprestimo, e.data_prevista_devolucao, e.data_devolucao, "
-                + "a.id_aluno, a.nome, a.matricula, a.turma, a.email, "
-                + "l.id_livro, l.titulo, l.autor, l.genero, l.ano_publicacao, l.quantidade_exemplares "
-                + "FROM tb_emprestimos e "
-                + "JOIN tb_alunos a ON a.id_aluno = e.id_aluno "
-                + "JOIN tb_livros l ON l.id_livro = e.id_livro "
-                + "ORDER BY e.id_emprestimo";
-        List<Emprestimo> emprestimos = new ArrayList<>();
-
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            while (rs.next()) {
-                emprestimos.add(montar(rs));
-            }
-        }
-        return emprestimos;
+    public List<Emprestimo> listar() {
+        return consultarComAlunoELivro(null);
     }
 
-    private void validar(Emprestimo emprestimo) throws SQLException {
-        if (!controllerAluno.existe(emprestimo.getAluno().getIdAluno())) {
+    // --- Alunos e livros, so para a tela de emprestimos escolher (leitura direta no Mongo) ---
+
+    public List<Aluno> listarAlunos() {
+        List<Aluno> lista = new ArrayList<>();
+        for (Document d : alunos().find().projection(Projections.excludeId()).sort(Sorts.ascending("id_aluno"))) {
+            lista.add(montarAluno(d));
+        }
+        return lista;
+    }
+
+    public Aluno buscarAluno(int idAluno) {
+        Document d = alunos().find(Filters.eq("id_aluno", idAluno)).projection(Projections.excludeId()).first();
+        return d == null ? null : montarAluno(d);
+    }
+
+    public List<Livro> listarLivros() {
+        List<Livro> lista = new ArrayList<>();
+        for (Document d : livros().find().projection(Projections.excludeId()).sort(Sorts.ascending("id_livro"))) {
+            lista.add(montarLivro(d));
+        }
+        return lista;
+    }
+
+    public Livro buscarLivro(int idLivro) {
+        Document d = livros().find(Filters.eq("id_livro", idLivro)).projection(Projections.excludeId()).first();
+        return d == null ? null : montarLivro(d);
+    }
+
+    // Exemplares livres agora = quantidade - emprestimos em aberto do livro.
+    public int contarDisponiveis(Livro livro) {
+        return livro.getQuantidadeExemplares() - contarEmAberto(livro.getIdLivro(), 0);
+    }
+
+    // --- Regras ---
+
+    private void validar(Emprestimo emprestimo) {
+        // Nao confia na tela: confere tudo o que e obrigatorio.
+        if (emprestimo.getAluno() == null || emprestimo.getLivro() == null
+                || emprestimo.getDataEmprestimo() == null || emprestimo.getDataPrevistaDevolucao() == null) {
+            throw new IllegalStateException("Aluno, livro, data do emprestimo e devolucao prevista sao obrigatorios.");
+        }
+        // R2: o Mongo nao tem chave estrangeira, entao o programa confere aluno e livro.
+        if (alunos().countDocuments(Filters.eq("id_aluno", emprestimo.getAluno().getIdAluno())) == 0) {
             throw new IllegalStateException("Aluno nao encontrado.");
         }
-        Livro livro = controllerLivro.buscar(emprestimo.getLivro().getIdLivro());
+        Livro livro = buscarLivro(emprestimo.getLivro().getIdLivro());
         if (livro == null) {
             throw new IllegalStateException("Livro nao encontrado.");
         }
+        // R3
         if (emprestimo.getDataPrevistaDevolucao().isBefore(emprestimo.getDataEmprestimo())) {
             throw new IllegalStateException("A devolucao prevista nao pode ser antes da data do emprestimo.");
         }
@@ -129,40 +131,72 @@ public class ControllerEmprestimo {
                 && emprestimo.getDataDevolucao().isBefore(emprestimo.getDataEmprestimo())) {
             throw new IllegalStateException("A devolucao nao pode ser antes da data do emprestimo.");
         }
-        // Um emprestimo em aberto ocupa um exemplar. O proprio registro nao entra na conta ao atualizar.
-        if (emprestimo.getDataDevolucao() == null) {
-            String sql = "SELECT COUNT(1) total FROM tb_emprestimos WHERE id_livro = " + livro.getIdLivro()
-                    + " AND data_devolucao IS NULL AND id_emprestimo <> " + emprestimo.getIdEmprestimo();
-            if (contar(sql) >= livro.getQuantidadeExemplares()) {
-                throw new IllegalStateException("Nao ha exemplar disponivel desse livro.");
-            }
+        // R3b: so se registra devolucao que ja aconteceu. A data prevista pode ser futura.
+        if (emprestimo.getDataDevolucao() != null && emprestimo.getDataDevolucao().isAfter(LocalDate.now())) {
+            throw new IllegalStateException("A devolucao nao pode ser depois de hoje.");
+        }
+        // R4: um emprestimo em aberto ocupa um exemplar. O proprio documento nao entra na conta ao
+        // atualizar (no inserir o id ainda e 0, entao ninguem e excluido).
+        if (emprestimo.getDataDevolucao() == null
+                && contarEmAberto(livro.getIdLivro(), emprestimo.getIdEmprestimo()) >= livro.getQuantidadeExemplares()) {
+            throw new IllegalStateException("Nao ha exemplar disponivel desse livro.");
         }
     }
 
-    private Emprestimo montar(ResultSet rs) throws SQLException {
-        Aluno aluno = new Aluno(rs.getInt("id_aluno"), rs.getString("nome"), rs.getString("matricula"),
-                rs.getString("turma"), rs.getString("email"));
-
-        int ano = rs.getInt("ano_publicacao");
-        Integer anoPublicacao = rs.wasNull() ? null : ano;
-        Livro livro = new Livro(rs.getInt("id_livro"), rs.getString("titulo"), rs.getString("autor"),
-                rs.getString("genero"), anoPublicacao, rs.getInt("quantidade_exemplares"));
-
-        LocalDate dataDevolucao = rs.getDate("data_devolucao") == null
-                ? null : rs.getDate("data_devolucao").toLocalDate();
-
-        return new Emprestimo(rs.getInt("id_emprestimo"), aluno, livro,
-                rs.getDate("data_emprestimo").toLocalDate(),
-                rs.getDate("data_prevista_devolucao").toLocalDate(),
-                dataDevolucao);
+    // db.tb_emprestimos.countDocuments({id_livro: X, data_devolucao: null, id_emprestimo: {$ne: idIgnorado}})
+    private int contarEmAberto(int idLivro, int idIgnorado) {
+        return (int) emprestimos().countDocuments(Filters.and(
+                Filters.eq("id_livro", idLivro),
+                Filters.eq("data_devolucao", null),
+                Filters.ne("id_emprestimo", idIgnorado)));
     }
 
-    private int contar(String sql) throws SQLException {
-        try (Connection conn = Conexao.getConexao();
-             Statement st = conn.createStatement();
-             ResultSet rs = st.executeQuery(sql)) {
-            rs.next();
-            return rs.getInt("total");
+    // Junta cada emprestimo com o seu aluno e o seu livro (equivale ao JOIN da C2):
+    // [ {$match}, {$lookup tb_alunos}, {$lookup tb_livros}, {$unwind aluno}, {$unwind livro}, {$sort} ]
+    // O $unwind sem preservar vazios descarta emprestimo sem aluno/livro, como o JOIN fazia.
+    private List<Emprestimo> consultarComAlunoELivro(Bson filtro) {
+        List<Bson> pipeline = new ArrayList<>();
+        if (filtro != null) {
+            pipeline.add(Aggregates.match(filtro));
         }
+        pipeline.add(Aggregates.lookup("tb_alunos", "id_aluno", "id_aluno", "aluno"));
+        pipeline.add(Aggregates.lookup("tb_livros", "id_livro", "id_livro", "livro"));
+        pipeline.add(Aggregates.unwind("$aluno"));
+        pipeline.add(Aggregates.unwind("$livro"));
+        pipeline.add(Aggregates.sort(Sorts.ascending("id_emprestimo")));
+
+        List<Emprestimo> lista = new ArrayList<>();
+        for (Document d : emprestimos().aggregate(pipeline)) {
+            lista.add(new Emprestimo(d.getInteger("id_emprestimo"),
+                    montarAluno(d.get("aluno", Document.class)),
+                    montarLivro(d.get("livro", Document.class)),
+                    MongoUtil.paraLocalDate(d.getDate("data_emprestimo")),
+                    MongoUtil.paraLocalDate(d.getDate("data_prevista_devolucao")),
+                    MongoUtil.paraLocalDate(d.getDate("data_devolucao"))));
+        }
+        return lista;
+    }
+
+    private Aluno montarAluno(Document d) {
+        return new Aluno(d.getInteger("id_aluno"), d.getString("nome"), d.getString("matricula"),
+                d.getString("turma"), d.getString("email"));
+    }
+
+    // ano_publicacao pode ser null (campo opcional): getInteger devolve null nesse caso.
+    private Livro montarLivro(Document d) {
+        return new Livro(d.getInteger("id_livro"), d.getString("titulo"), d.getString("autor"),
+                d.getString("genero"), d.getInteger("ano_publicacao"), d.getInteger("quantidade_exemplares"));
+    }
+
+    private MongoCollection<Document> emprestimos() {
+        return Conexao.getBanco().getCollection("tb_emprestimos");
+    }
+
+    private MongoCollection<Document> alunos() {
+        return Conexao.getBanco().getCollection("tb_alunos");
+    }
+
+    private MongoCollection<Document> livros() {
+        return Conexao.getBanco().getCollection("tb_livros");
     }
 }

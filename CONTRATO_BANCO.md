@@ -1,6 +1,6 @@
 # Banco da Biblioteca Escolar — MongoDB (C3)
 
-> Status: **proposta** — Atilla e Luiz precisam aprovar antes da etapa 1.
+> Status: **aprovado para a etapa 1** (Atilla, 28/11/2026). Falta o ok do Luiz para as etapas seguintes.
 > Esquema das coleções usado pelo script de criação, pelo model e pelos controllers.
 > A versão da C2 (PostgreSQL) está no histórico do Git e no diagrama relacional.
 
@@ -17,6 +17,9 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
   checar se existem empréstimos ligados.
 - **Integridade no programa.** O Mongo não tem FK nem CHECK. O controller confere que aluno
   e livro existem antes de gravar um empréstimo e pergunta antes de remover em cascata.
+- **Campos opcionais** (`email`, `genero`, `ano_publicacao`): o valor informado é gravado como está.
+  Só quando vier vazio (nulo ou texto em branco) ele é gravado como `null` explícito.
+  O campo nunca é omitido do documento.
 - **Datas** são gravadas como `Date` do BSON (meia-noite UTC). Na tela continuam `dd/mm/aaaa`.
 
 ## tb_alunos
@@ -26,7 +29,7 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
 | nome | string | obrigatório, até 100 |
 | matricula | string | obrigatório, até 20, índice único |
 | turma | string | obrigatório, até 20 |
-| email | string | opcional (campo ausente ou null) |
+| email | string | opcional, até 100 (ver "Campos opcionais") |
 
 ## tb_livros
 | campo | tipo BSON | regras |
@@ -34,8 +37,8 @@ Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblio
 | id_livro | int | obrigatório, índice único |
 | titulo | string | obrigatório, até 150 |
 | autor | string | obrigatório, até 100 |
-| genero | string | opcional |
-| ano_publicacao | int | opcional |
+| genero | string | opcional, até 50 (ver "Campos opcionais") |
+| ano_publicacao | int | opcional (ver "Campos opcionais") |
 | quantidade_exemplares | int | obrigatório, >= 0 (checado no programa) |
 
 ## tb_emprestimos
@@ -59,7 +62,10 @@ Exemplo de documento:
 - um aluno tem vários empréstimos (1 para N)
 - um livro aparece em vários empréstimos (1 para N)
 - remover aluno ou livro: o programa conta os empréstimos ligados
-  (`countDocuments({id_aluno: X})`). Se houver, pergunta se deve apagá-los (`deleteMany`) antes.
+  (`countDocuments({id_aluno: X})`). Se houver, pergunta se deve apagá-los.
+  Ordem fixa: primeiro `deleteMany` nos empréstimos, depois `deleteOne` no aluno/livro.
+  Sem transação (MongoDB 4.4 standalone): se falhar no meio, o pai continua existindo.
+  Ver a decisão `2026-11-28-remocao-em-cascata-sem-transacao`.
 
 ## Classes Java (iguais à C2)
 | classe | atributos |
@@ -80,7 +86,8 @@ As telas capturam `IllegalStateException | MongoException`.
 
 ## Configuração (`config.local.properties`)
 ```
-mongo.uri=mongodb://USUARIO:SENHA@IP_DA_VM:27017/?authSource=admin
+# na VM: localhost; do Mac: IP da VM
+mongo.uri=mongodb://USUARIO:SENHA@localhost:27017/?authSource=admin
 mongo.banco=biblioteca
 # so para o script de migracao (le o banco da C2)
 pg.url=jdbc:postgresql://localhost:5432/db_projetodb
