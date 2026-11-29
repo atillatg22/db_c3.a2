@@ -36,7 +36,8 @@ public class TelaEmprestimo implements TelaEntidade {
             emprestimo.setLivro(livro);
             emprestimo.setDataEmprestimo(entrada.lerData("Data do emprestimo"));
             emprestimo.setDataPrevistaDevolucao(entrada.lerData("Data prevista de devolucao"));
-            emprestimo.setDataDevolucao(null);
+            // Vazio = emprestimo em aberto (ainda nao devolvido).
+            emprestimo.setDataDevolucao(entrada.lerDataOpcional("Data de devolucao"));
 
             try {
                 Emprestimo inserido = controller.inserir(emprestimo);
@@ -142,7 +143,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 }
                 System.out.println("Emprestimo nao encontrado.");
             }
-        } catch (MongoException e) {
+        } catch (IllegalStateException | MongoException e) {
             System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
@@ -169,7 +170,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 }
                 System.out.println("Aluno nao encontrado.");
             }
-        } catch (MongoException e) {
+        } catch (IllegalStateException | MongoException e) {
             System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
@@ -199,7 +200,7 @@ public class TelaEmprestimo implements TelaEntidade {
                 }
                 System.out.println("Livro nao encontrado.");
             }
-        } catch (MongoException e) {
+        } catch (IllegalStateException | MongoException e) {
             System.out.println("Erro ao acessar o banco: " + mensagem(e));
             return null;
         }
