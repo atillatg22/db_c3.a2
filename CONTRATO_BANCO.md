@@ -65,6 +65,7 @@ Exemplo de documento:
   (`countDocuments({id_aluno: X})`). Se houver, pergunta se deve apagá-los.
   Ordem fixa: primeiro `deleteMany` nos empréstimos, depois `deleteOne` no aluno/livro.
   Sem transação (MongoDB 4.4 standalone): se falhar no meio, o pai continua existindo.
+  Ver a decisão `2026-11-28-remocao-em-cascata-sem-transacao`.
 
 ## Classes Java (iguais à C2)
 | classe | atributos |

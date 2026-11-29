@@ -105,8 +105,9 @@ public class FonteRelacional {
                         + ". Confira o banco manualmente; o script nao apaga tabelas.");
             }
 
-            // No PostgreSQL o CREATE TABLE entra na transacao. No Oracle cada CREATE TABLE ja e
-            // confirmado na hora; a transacao vale apenas para os INSERTs.
+            // No PostgreSQL o CREATE TABLE entra na transacao: o rollback desfaz tudo.
+            // No Oracle cada CREATE TABLE ja e confirmado na hora; a transacao vale apenas para os INSERTs.
+            // Por isso, se algo falhar no Oracle, apagamos as tabelas criadas nesta execucao (compensacao).
             conn.setAutoCommit(false);
             try {
                 executarScript(st, criar);
@@ -114,6 +115,9 @@ public class FonteRelacional {
                 conn.commit();
             } catch (SQLException e) {
                 conn.rollback();
+                if (oracle) {
+                    throw apagarTabelasCriadas(st, e);
+                }
                 throw e;
             }
         }
@@ -130,6 +134,37 @@ public class FonteRelacional {
         try (ResultSet rs = st.executeQuery(sql)) {
             rs.next();
             return rs.getInt(1);
+        }
+    }
+
+    // Compensacao do Oracle. So e chamada quando nenhuma das 3 tabelas existia no inicio
+    // (existentes == 0), entao toda tabela que existir agora foi criada nesta execucao.
+    // A tabela filha sai primeiro, por causa das chaves estrangeiras. Devolve o erro para o chamador lancar.
+    private SQLException apagarTabelasCriadas(Statement st, SQLException original) {
+        List<String> restantes = new ArrayList<>();
+        for (int i = TABELAS.length - 1; i >= 0; i--) {
+            try {
+                if (tabelaExisteNoOracle(st, TABELAS[i])) {
+                    st.execute("DROP TABLE " + TABELAS[i]);
+                }
+            } catch (SQLException erroAoApagar) {
+                original.addSuppressed(erroAoApagar);
+                restantes.add(TABELAS[i]);
+            }
+        }
+        String resultado = restantes.isEmpty()
+                ? "As tabelas criadas nesta execucao foram apagadas."
+                : "Nao foi possivel apagar " + String.join(", ", restantes) + ": apague manualmente antes de rodar de novo.";
+        return new SQLException("Falha ao preparar o Oracle: " + original.getMessage().trim() + ". " + resultado,
+                original.getSQLState(), original.getErrorCode(), original);
+    }
+
+    private boolean tabelaExisteNoOracle(Statement st, String tabela) throws SQLException {
+        // Os nomes vem da constante TABELAS, nunca do usuario.
+        try (ResultSet rs = st.executeQuery("SELECT COUNT(*) FROM user_tables WHERE table_name = '"
+                + tabela.toUpperCase() + "'")) {
+            rs.next();
+            return rs.getInt(1) > 0;
         }
     }
 
