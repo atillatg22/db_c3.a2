@@ -1,8 +1,8 @@
 # Banco da Biblioteca Escolar — MongoDB (C3)
 
-> Status: **aprovado para a etapa 1** (Atilla, 28/11/2026). Falta o ok do Luiz para as etapas seguintes.
+> Status: **aprovado** (Atilla, 28/11/2026; Luiz, 29/11/2026).
 > Esquema das coleções usado pelo script de criação, pelo model e pelos controllers.
-> A versão da C2 (PostgreSQL) está no histórico do Git e no diagrama relacional.
+> A C2 foi feita em PostgreSQL; o modelo relacional está no diagrama em `docs/`.
 
 Banco: MongoDB da VM da disciplina. Nome do banco: `biblioteca` (testes: `biblioteca_teste`).
 
@@ -65,7 +65,6 @@ Exemplo de documento:
   (`countDocuments({id_aluno: X})`). Se houver, pergunta se deve apagá-los.
   Ordem fixa: primeiro `deleteMany` nos empréstimos, depois `deleteOne` no aluno/livro.
   Sem transação (MongoDB 4.4 standalone): se falhar no meio, o pai continua existindo.
-  Ver a decisão `2026-11-28-remocao-em-cascata-sem-transacao`.
 
 ## Classes Java (iguais à C2)
 | classe | atributos |
@@ -84,12 +83,23 @@ As telas capturam `IllegalStateException | MongoException`.
 - **Junção ($lookup):** empréstimos com o nome do aluno e o título do livro, marcando os atrasados;
   e só os empréstimos em atraso.
 
+## Migração (script `migracao.CriarColecoes`)
+- **Origem padrão: Oracle** (item 4 do edital). Scripts das tabelas em `sql/oracle/`.
+- **PostgreSQL** (banco usado na C2): opção `--postgres`. Scripts em `sql/`.
+- `--preparar-relacional` cria e popula as tabelas na origem, sem apagar nada.
+- `--exemplo` cria as coleções com dados de exemplo, sem banco relacional.
+- As três coleções são apagadas e recriadas a cada migração.
+
 ## Configuração (`config.local.properties`)
 ```
-# na VM: localhost; do Mac: IP da VM
+# na VM: localhost; de outra maquina: IP da VM
 mongo.uri=mongodb://USUARIO:SENHA@localhost:27017/?authSource=admin
 mongo.banco=biblioteca
-# so para o script de migracao (le o banco da C2)
+# Oracle: origem padrao da migracao (o final da URL e o nome do servico)
+ora.url=jdbc:oracle:thin:@//localhost:1521/XEPDB1
+ora.usuario=
+ora.senha=
+# PostgreSQL: so para a migracao com --postgres
 pg.url=jdbc:postgresql://localhost:5432/db_projetodb
 pg.usuario=app_usuariodb
 pg.senha=
