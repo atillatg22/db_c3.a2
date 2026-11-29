@@ -17,7 +17,7 @@ emprestimos e atrasos.
 - JDK 11 ou superior
 - `git` e `curl` (o `curl` baixa os drivers na primeira execucao)
 - VM da disciplina, com o MongoDB rodando pelo Docker Compose
-- Um banco Oracle com um usuario que possa criar tabelas (origem da migracao)
+- O Oracle da VM (origem da migracao), com o usuario `system`
 
 No Debian/Ubuntu, instale o Java e as ferramentas:
 
@@ -71,6 +71,12 @@ arquivo fica fora do Git.
 | `ora.senha` | Senha do Oracle |
 | `pg.url`, `pg.usuario`, `pg.senha` | PostgreSQL da C2 (so para a migracao com `--postgres`) |
 
+Na VM da disciplina, o Oracle e o 21c Express Edition: use o servico `XEPDB1`
+(`ora.url=jdbc:oracle:thin:@//localhost:1521/XEPDB1`) e o usuario `system`, com
+a senha do Oracle da VM. As tabelas ficam no schema `SYSTEM`. Escolhemos o
+`system` de proposito: e um ambiente de laboratorio, e criar um usuario proprio
+seria mais um passo manual antes de rodar o projeto.
+
 Se o programa roda **dentro da VM**, mantenha `localhost` nos enderecos. Se
 roda em **outra maquina**, troque `localhost` pelo IP da VM (o comando
 `hostname -I`, executado na VM, mostra os enderecos dela).
@@ -102,8 +108,9 @@ Na primeira vez, se o Oracle ainda nao tem as tabelas, crie e popule as tabelas
 
 Essa opcao so mexe no banco relacional. Se as tres tabelas ja existem, nada e
 alterado. O usuario informado em `ora.usuario` precisa existir antes. No Oracle a
-criacao de tabelas nao pode ser desfeita automaticamente: se o comando falhar no
-meio, confira as tabelas antes de rodar de novo.
+criacao de tabelas nao entra na transacao: se algum comando falhar no meio, o
+script apaga as tabelas que criou nessa execucao e mostra o erro. Corrija o
+problema e rode de novo.
 
 Depois, faca a migracao:
 
@@ -113,6 +120,11 @@ Depois, faca a migracao:
 
 No final o script compara o total de linhas de cada tabela com o total de
 documentos de cada colecao.
+
+Antes de apagar as colecoes, o script confere a origem. Se as tres tabelas
+estiverem vazias, ou se houver emprestimos mas `tb_alunos` ou `tb_livros`
+estiver vazia, a migracao e recusada e o MongoDB nao e alterado. Se so
+`tb_emprestimos` estiver vazia, a migracao segue com um aviso.
 
 | Opcao | O que faz |
 |---|---|
